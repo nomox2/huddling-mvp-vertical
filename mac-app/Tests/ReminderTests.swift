@@ -21,6 +21,9 @@ struct ReminderTests {
         picked.alertMinutes = [30, 0]
         check(AlertPlan.upcoming(for: picked, now: at(12, 20, 0)).map(\.fireAt) == [at(12, 20, 30), at(12, 21, 0)], "고른 때에만 알림 (30분 전, 정시)")
         check(MenuBarText.text(for: [picked], now: at(12, 20, 30)) == "30분", "30분 전을 고르면 메뉴바도 30분 전부터 표시")
+        picked.alertMinutes = [20, 0]
+        check(AlertPlan.upcoming(for: picked, now: at(12, 20, 0)).map(\.fireAt) == [at(12, 20, 40), at(12, 21, 0)], "20분 전을 고르면 20분 전에 알림")
+        check(AlertPlan.spoken(for: [picked], after: at(12, 20, 39, 59), through: at(12, 20, 40)) == ["강아지 약. 20분 남았습니다."], "20분 전 문구를 읽음")
         picked.alertMinutes = [30]
         check(AlertPlan.upcoming(for: picked, now: at(12, 20, 50)).isEmpty, "고른 알림이 모두 지났으면 울릴 알림 없음")
         let old = #"{"id":"B9FB1985-8DEA-4610-A71C-BB2F2EBEE6DF","title":"옛 할 일","dueAt":1,"createdAt":0}"#
