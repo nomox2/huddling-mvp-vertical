@@ -10,7 +10,22 @@ struct Reminder: Codable, Identifiable, Equatable {
     /// 몇 분 전에 알릴지. 이 값이 없던 때 저장한 할 일은 기본값을 쓴다.
     var alertMinutes: Set<Int>?
 
+    /// 처음 정한 시간. 시간을 한 번도 바꾸지 않았으면 비어 있다.
+    var originalDueAt: Date?
+    var changeCount: Int?
+    /// 시간이 지난 뒤 끝내지 않고 지운 때. 이름은 지우고 기록 계산에 쓸 시각만 남긴다.
+    var deletedAt: Date?
+
     var alerts: Set<Int> { alertMinutes ?? AlertPlan.defaultMinutes }
+    var firstDueAt: Date { originalDueAt ?? dueAt }
+    var isOpen: Bool { doneAt == nil && deletedAt == nil }
+
+    mutating func reschedule(to newDue: Date) {
+        guard newDue != dueAt else { return }
+        originalDueAt = firstDueAt
+        changeCount = (changeCount ?? 0) + 1
+        dueAt = newDue
+    }
 }
 
 struct PlannedAlert: Equatable {
@@ -47,7 +62,7 @@ enum AlertPlan {
 
     /// 앞으로 울릴 알림만 돌려준다. 끝낸 일이나 이미 지난 알림은 빠진다.
     static func upcoming(for reminder: Reminder, now: Date) -> [PlannedAlert] {
-        guard reminder.doneAt == nil else { return [] }
+        guard reminder.isOpen else { return [] }
         return zip(ids(for: reminder), steps).compactMap { id, step in
             let fireAt = reminder.dueAt.addingTimeInterval(-Double(step.minutesBefore) * 60)
             guard reminder.alerts.contains(step.minutesBefore), fireAt > now else { return nil }
@@ -67,35 +82,49 @@ enum AlertPlan {
 }
 
 enum DueTime {
-    /// 고른 시각이 오늘 이미 지났으면 내일로 잡는다.
-    static func next(matching time: Date, after now: Date, calendar: Calendar = .current) -> Date {
-        let parts = calendar.dateComponents([.hour, .minute], from: time)
-        return calendar.nextDate(after: now, matching: parts, matchingPolicy: .nextTime) ?? time
-    }
-
-    /// 수정할 때 시각을 바꾸지 않았으면 원래 시간을 지킨다. (지난 할 일의 이름만 고쳤는데 내일로 밀리지 않게)
-    static func edited(from original: Date, to time: Date, now: Date, calendar: Calendar = .current) -> Date {
-        calendar.isDate(original, equalTo: time, toGranularity: .minute)
-            ? original : next(matching: time, after: now, calendar: calendar)
+    /// 고른 날짜와 시각에서 초를 뗀다. 수정할 때 시각을 바꾸지 않았으면 원래 시간을 그대로 쓴다.
+    static func picked(_ date: Date, original: Date? = nil, calendar: Calendar = .current) -> Date {
+        let minute = calendar.dateInterval(of: .minute, for: date)?.start ?? date
+        if let original, calendar.isDate(original, equalTo: minute, toGranularity: .minute) { return original }
+        return minute
     }
 
     static func minutesLeft(until due: Date, now: Date) -> Int {
         max(0, Int((due.timeIntervalSince(now) / 60).rounded(.up)))
     }
+
+    /// 예: "12분", "2시간 5분", "3일 4시간"
+    static func length(minutes: Int) -> String {
+        let (big, small): (String, String)
+        switch minutes {
+        case ..<60: return "\(minutes)분"
+        case ..<1440: (big, small) = ("\(minutes / 60)시간", minutes % 60 == 0 ? "" : " \(minutes % 60)분")
+        default: (big, small) = ("\(minutes / 1440)일", minutes % 1440 < 60 ? "" : " \(minutes % 1440 / 60)시간")
+        }
+        return big + small
+    }
+
+    static func status(of due: Date, now: Date) -> String {
+        if due > now { return "\(length(minutes: minutesLeft(until: due, now: now))) 남음" }
+        let passed = Int(now.timeIntervalSince(due) / 60)
+        return passed == 0 ? "할 시간이에요" : "\(length(minutes: passed)) 지남"
+    }
 }
 
 enum MenuBarText {
-    /// 글자가 길면 메뉴바가 꽉 찼을 때 macOS가 아이콘째 숨기므로, 할 일 이름 없이 짧게 쓴다.
-    /// 첫 알림 때부터 남은 시간을 보여 준다. 그 전에는 아이콘만 보인다.
+    /// 글자가 길면 메뉴바가 꽉 찼을 때 macOS가 아이콘째 숨기므로, 할 일 이름 없이 큰 단위 하나만 쓴다.
+    /// 예: "12분", "2시간"(2시간 이상 3시간 미만), "3일"
     static func text(for reminders: [Reminder], now: Date) -> String? {
-        let active = reminders.filter { $0.doneAt == nil }.sorted { $0.dueAt < $1.dueAt }
-        // 다가오는 할 일을 지난 할 일보다 먼저 보여 준다.
-        let next = active.first {
-            $0.dueAt > now && DueTime.minutesLeft(until: $0.dueAt, now: now) <= $0.alerts.max() ?? 0
-        }
-        if let next {
-            return "\(DueTime.minutesLeft(until: next.dueAt, now: now))분"
-        }
-        return active.contains { $0.dueAt <= now } ? "지금" : nil
+        let open = reminders.filter(\.isOpen).sorted { $0.dueAt < $1.dueAt }
+        let next = open.first { $0.dueAt > now }
+        let left = next.map { DueTime.minutesLeft(until: $0.dueAt, now: now) }
+        // 곧 할 일이 먼저, 그다음 방금 시간이 된 일(10분 동안), 마지막이 아직 먼 할 일이다.
+        if let next, let left, left <= next.alerts.max() ?? 0 { return short(left) }
+        if open.contains(where: { $0.dueAt <= now && now.timeIntervalSince($0.dueAt) < 600 }) { return "지금" }
+        return left.map(short)
+    }
+
+    private static func short(_ minutes: Int) -> String {
+        minutes < 60 ? "\(minutes)분" : minutes < 1440 ? "\(minutes / 60)시간" : "\(minutes / 1440)일"
     }
 }

@@ -2,10 +2,10 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
-    <key>CFBundleName</key><string>ReminderMVP</string>
-    <key>CFBundleDisplayName</key><string>리마인더 MVP</string>
-    <key>CFBundleIdentifier</key><string>com.nomox2.reminder-mvp</string>
-    <key>CFBundleExecutable</key><string>ReminderMVP</string>
+    <key>CFBundleName</key><string>ReminderVertical</string>
+    <key>CFBundleDisplayName</key><string>리마인더 Vertical</string>
+    <key>CFBundleIdentifier</key><string>com.nomox2.reminder-vertical</string>
+    <key>CFBundleExecutable</key><string>ReminderVertical</string>
     <key>CFBundlePackageType</key><string>APPL</string>
     <key>CFBundleShortVersionString</key><string>0.1.0</string>
     <key>CFBundleVersion</key><string>1</string>

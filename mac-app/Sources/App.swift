@@ -24,7 +24,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var window: NSWindow?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
-        showWindow()
+        // Mac을 켤 때 자동으로 열린 경우에는 창 없이 메뉴바에만 있는다.
+        let event = NSAppleEventManager.shared().currentAppleEvent
+        let atLogin = event?.paramDescriptor(forKeyword: keyAEPropData)?.enumCodeValue == keyAELaunchedAsLogInItem
+        if !atLogin { showWindow() }
     }
 
     // 이미 켜진 앱을 다시 열었을 때 불린다.
@@ -35,17 +38,38 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private func showWindow() {
         if window == nil {
-            let content = NSHostingController(rootView: ContentView().environmentObject(ReminderStore.shared))
+            // 창 크기 자동 맞추기는 화면을 그리는 도중에 되풀이되어 앱이 꺼질 수 있다.
+            // 그래서 끄고, 내용의 높이가 바뀌면 다 그린 뒤에 직접 맞춘다.
+            let root = ContentView()
+                .fixedSize(horizontal: false, vertical: true)
+                .background(GeometryReader { proxy in
+                    Color.clear.onChange(of: proxy.size.height, initial: true) { _, height in
+                        DispatchQueue.main.async { [weak self] in self?.fitWindow(height: height) }
+                    }
+                })
+                .frame(maxHeight: .infinity, alignment: .top)
+                .environmentObject(ReminderStore.shared)
+            let content = NSHostingController(rootView: root)
+            content.sizingOptions = []
             let window = NSWindow(contentViewController: content)
-            window.title = "리마인더 MVP"
+            window.title = "리마인더 Vertical"
             window.styleMask = [.titled, .closable]
             window.isReleasedWhenClosed = false
-            window.setContentSize(content.view.fittingSize) // 크기가 정해진 뒤에 가운데로 옮긴다.
+            window.setContentSize(NSSize(width: 350, height: 400))
             window.center()
             self.window = window
         }
         NSApp.activate()
         window?.makeKeyAndOrderFront(nil)
+    }
+
+    /// 위쪽 위치는 그대로 두고 아래로만 늘이거나 줄인다.
+    private func fitWindow(height: CGFloat) {
+        guard let window, height > 0, let old = window.contentView?.frame.height, abs(old - height) > 0.5 else { return }
+        var frame = window.frame
+        frame.origin.y -= height - old
+        frame.size.height += height - old
+        window.setFrame(frame, display: true)
     }
 }
 
@@ -56,16 +80,16 @@ struct ContentView: View {
     @State private var alerts = AlertPlan.defaultMinutes
     @State private var editing: Reminder? // 비어 있으면 새 할 일을 적는 중
     @State private var confirmingQuit = false
+    @State private var copiedRecord: String?
     @FocusState private var titleFocused: Bool
 
     private var trimmedTitle: String { title.trimmingCharacters(in: .whitespacesAndNewlines) }
 
     /// 지금 적고 있는 할 일의 시간.
-    private var draftDue: Date {
-        let now = Date()
-        if let editing { return DueTime.edited(from: editing.dueAt, to: time, now: now) }
-        return DueTime.next(matching: time, after: now)
-    }
+    private var draftDue: Date { DueTime.picked(time, original: editing?.dueAt) }
+
+    /// 지난 할 일의 이름만 고치는 경우가 아니면, 이미 지난 시간은 저장할 수 없다.
+    private var dueIsPast: Bool { draftDue <= Date() && draftDue != editing?.dueAt }
 
     /// 지금 적고 있는 할 일을 저장하면 실제로 울릴 알림.
     private var draftAlerts: Set<Int> {
@@ -76,12 +100,16 @@ struct ContentView: View {
 
     private var canSubmit: Bool {
         guard !trimmedTitle.isEmpty, !alerts.isEmpty else { return false }
+        if dueIsPast { return false }
         // 이미 지난 할 일도 시간을 그대로 두고 이름은 고칠 수 있다.
         return !draftAlerts.isEmpty || draftDue == editing?.dueAt
     }
 
     private var alertNotice: String? {
+        if dueIsPast { return "이미 지난 시간이에요. 날짜와 시간을 다시 골라 주세요." }
         if alerts.isEmpty { return "알림을 하나 이상 골라 주세요." }
+        if draftDue == editing?.dueAt && draftDue <= Date() { return nil }
+        if draftAlerts.isEmpty { return "고른 알림이 모두 지났어요. 정시처럼 남은 알림을 골라 주세요." }
         let missed = alerts.subtracting(draftAlerts)
         if missed.isEmpty { return nil }
         return "\(AlertPlan.labels(missed)) 알림은 이미 지나서 울리지 않아요."
@@ -98,7 +126,6 @@ struct ContentView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             form
-            if store.notificationsBlocked { permissionNotice }
             if let message = store.errorMessage {
                 Text(message).font(.caption).foregroundStyle(.red)
             }
@@ -106,14 +133,27 @@ struct ContentView: View {
             list
             Divider()
             Toggle("음성으로 읽어 주기", isOn: $store.speechEnabled)
+            Toggle("Mac을 켤 때 자동으로 열기", isOn: Binding {
+                store.opensAtLogin
+            } set: { store.setOpensAtLogin($0) })
+            recordControl
             quitControl
+            // Mac에서 이 앱의 알림이 꺼져 있을 때만 보인다.
+            if store.notificationsBlocked {
+                Button("알림 설정") { store.openNotificationSettings() }
+            }
         }
         .padding(14)
         .frame(width: 350)
         .onAppear {
             titleFocused = true
             confirmingQuit = false
+            copiedRecord = nil
             if editing == nil && trimmedTitle.isEmpty { alerts = store.alertMinutes }
+            Task { await store.refreshPermission() }
+        }
+        // 설정에서 알림을 켜고 돌아오면 안내가 바로 사라지게 한다.
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
             Task { await store.refreshPermission() }
         }
     }
@@ -133,11 +173,13 @@ struct ContentView: View {
                 HStack {
                     Text("언제 할까요?")
                     Spacer()
-                    Text(dayLabel(draftDue))
-                        .foregroundStyle(.secondary)
-                    DatePicker("할 시간", selection: $time, displayedComponents: .hourAndMinute)
-                        .labelsHidden()
+                    Text(dayLabel(draftDue)).foregroundStyle(.secondary)
                 }
+                HStack {
+                    DatePicker("날짜", selection: $time, displayedComponents: .date).labelsHidden()
+                    DatePicker("할 시간", selection: $time, displayedComponents: .hourAndMinute).labelsHidden()
+                }
+                .environment(\.locale, Locale(identifier: "ko_KR"))
                 Text("언제 알릴까요?")
                 LazyVGrid(columns: Array(repeating: GridItem(.flexible(), alignment: .leading), count: 3), spacing: 6) {
                     ForEach(AlertPlan.steps.map(\.minutesBefore).reversed(), id: \.self) { minutes in
@@ -151,7 +193,7 @@ struct ContentView: View {
                     if editing != nil {
                         Button(action: resetForm) { Text("취소").frame(maxWidth: .infinity) }
                     }
-                    Button(action: submit) { Text("확인").frame(maxWidth: .infinity) }
+                    Button(action: submit) { Text(editing == nil ? "일정 등록하기" : "확인").frame(maxWidth: .infinity) }
                         .buttonStyle(.borderedProminent)
                         .disabled(!canSubmit)
                 }
@@ -178,42 +220,76 @@ struct ContentView: View {
         }
     }
 
-    private var permissionNotice: some View {
+    private var recordControl: some View {
         VStack(alignment: .leading, spacing: 4) {
-            Text("알림이 꺼져 있어서 시간이 되어도 알려 줄 수 없어요.").font(.caption)
-            Button("알림 설정 열기") { store.openNotificationSettings() }.font(.caption)
+            Button(copiedRecord == nil ? "기록 복사" : "복사했어요") { copiedRecord = store.copyRecord() }
+            Text(copiedRecord ?? "할 일 이름 없이 숫자만 복사해요.")
+                .font(.caption).foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
         }
     }
 
-    private var list: some View {
+    // 할 일이 많으면 창이 화면보다 길어지지 않게 목록만 스크롤한다.
+    @ViewBuilder private var list: some View {
+        if store.active.count + store.doneToday.count > 6 {
+            ScrollView { listContent.padding(.trailing, 12) }.frame(height: 300)
+        } else {
+            listContent
+        }
+    }
+
+    private var listContent: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text(store.notificationsBlocked ? "적어 둔 할 일" : "알림 예약됨").font(.headline)
-            if store.active.isEmpty {
-                Text("적어 둔 할 일이 없어요.").foregroundStyle(.secondary)
+            if !store.overdue.isEmpty {
+                Text("지난 할 일").font(.headline)
+                ForEach(store.overdue) { row($0, editLabel: "시간 바꾸기") }
             }
-            ForEach(store.active) { reminder in
-                HStack {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(reminder.title).lineLimit(2)
-                        Text(status(reminder)).font(.caption).foregroundStyle(.secondary)
-                            .fixedSize() // 시간은 "…"로 줄이지 않는다.
+            Text("다가오는 할 일").font(.headline)
+            if store.upcoming.isEmpty {
+                Text("다가오는 할 일이 없어요.").foregroundStyle(.secondary)
+            }
+            ForEach(store.upcoming) { row($0, editLabel: "수정") }
+            if !store.doneToday.isEmpty {
+                Text("오늘 끝낸 일").font(.headline)
+                ForEach(store.doneToday) { reminder in
+                    HStack {
+                        Text(reminder.title).strikethrough().lineLimit(1)
+                        Spacer()
+                        Text(reminder.doneAt.map(clock) ?? "").font(.caption)
+                        deleteButton(reminder)
                     }
-                    Spacer()
-                    Button("수정") { startEditing(reminder) }
-                    Button("끝냄") {
-                        store.markDone(reminder)
-                        if editing?.id == reminder.id { resetForm() }
-                    }
-                    Button {
-                        store.delete(reminder)
-                        if editing?.id == reminder.id { resetForm() }
-                    } label: { Image(systemName: "trash") }
-                        .buttonStyle(.plain)
-                        .foregroundStyle(.secondary)
-                        .accessibilityLabel("\(reminder.title) 지우기")
+                    .foregroundStyle(.secondary)
                 }
             }
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private func row(_ reminder: Reminder, editLabel: String) -> some View {
+        HStack {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(reminder.title).lineLimit(2)
+                Text(status(reminder)).font(.caption).foregroundStyle(.secondary)
+                    .fixedSize() // 시간은 "…"로 줄이지 않는다.
+            }
+            Spacer()
+            Button(editLabel) { startEditing(reminder) }
+            Button("끝냄") {
+                store.markDone(reminder)
+                if editing?.id == reminder.id { resetForm() }
+            }
+            deleteButton(reminder)
+        }
+    }
+
+    private func deleteButton(_ reminder: Reminder) -> some View {
+        Button {
+            store.delete(reminder)
+            if editing?.id == reminder.id { resetForm() }
+        } label: { Image(systemName: "trash") }
+            .buttonStyle(.plain)
+            .foregroundStyle(.secondary)
+            .accessibilityLabel("\(reminder.title) 지우기")
     }
 
     private func startEditing(_ reminder: Reminder) {
@@ -242,9 +318,7 @@ struct ContentView: View {
     }
 
     private func status(_ reminder: Reminder) -> String {
-        let left = DueTime.minutesLeft(until: reminder.dueAt, now: store.now)
-        let suffix = left == 0 ? "할 시간이에요" : left < 60 ? "\(left)분 남음" : "\(left / 60)시간 \(left % 60)분 남음"
-        return "\(dayLabel(reminder.dueAt)) \(clock(reminder.dueAt)) · \(suffix)"
+        "\(dayLabel(reminder.dueAt)) \(clock(reminder.dueAt)) · \(DueTime.status(of: reminder.dueAt, now: store.now))"
     }
 
     private func clock(_ date: Date) -> String {

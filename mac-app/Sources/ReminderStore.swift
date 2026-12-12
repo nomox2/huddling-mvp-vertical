@@ -1,5 +1,6 @@
 import AppKit
 import AVFoundation
+import ServiceManagement
 import UserNotifications
 
 @MainActor
@@ -11,6 +12,7 @@ final class ReminderStore: NSObject, ObservableObject {
     @Published private(set) var now = Date()
     @Published private(set) var notificationsBlocked = false
     @Published private(set) var errorMessage: String?
+    @Published private(set) var opensAtLogin = SMAppService.mainApp.status == .enabled
     @Published var speechEnabled: Bool {
         didSet {
             UserDefaults.standard.set(speechEnabled, forKey: "speechEnabled")
@@ -30,12 +32,18 @@ final class ReminderStore: NSObject, ObservableObject {
     private var activity: NSObjectProtocol?
 
     var active: [Reminder] {
-        reminders.filter { $0.doneAt == nil }.sorted { $0.dueAt < $1.dueAt }
+        reminders.filter(\.isOpen).sorted { $0.dueAt < $1.dueAt }
+    }
+    var overdue: [Reminder] { active.filter { $0.dueAt <= now } }
+    var upcoming: [Reminder] { active.filter { $0.dueAt > now } }
+    var doneToday: [Reminder] {
+        reminders.filter { $0.doneAt.map(Calendar.current.isDateInToday) ?? false }
+            .sorted { $0.doneAt! > $1.doneAt! }
     }
 
     override init() {
         fileURL = URL.applicationSupportDirectory
-            .appending(path: Bundle.main.bundleIdentifier ?? "reminder-mvp")
+            .appending(path: Bundle.main.bundleIdentifier ?? "com.nomox2.reminder-vertical")
             .appending(path: "reminders.json")
         speechEnabled = UserDefaults.standard.object(forKey: "speechEnabled") as? Bool ?? true
         alertMinutes = (UserDefaults.standard.array(forKey: "alertMinutes") as? [Int]).map(Set.init)
@@ -69,17 +77,17 @@ final class ReminderStore: NSObject, ObservableObject {
         reminders.append(Reminder(title: title, dueAt: dueAt, createdAt: Date(), alertMinutes: alerts))
         alertMinutes = alerts
         save()
-        Task { await refreshPermission() }
+        Task { await refreshPermission(asking: true) }
     }
 
     func update(_ reminder: Reminder, title: String, dueAt: Date, alerts: Set<Int>) {
         guard let index = reminders.firstIndex(where: { $0.id == reminder.id }) else { return }
         cancelAlerts(for: reminder)
         reminders[index].title = title
-        reminders[index].dueAt = dueAt
+        reminders[index].reschedule(to: dueAt)
         reminders[index].alertMinutes = alerts
         save()
-        Task { await refreshPermission() }
+        Task { await refreshPermission(asking: true) }
     }
 
     func markDone(_ reminder: Reminder) {
@@ -90,9 +98,34 @@ final class ReminderStore: NSObject, ObservableObject {
     }
 
     func delete(_ reminder: Reminder) {
-        reminders.removeAll { $0.id == reminder.id }
+        guard let index = reminders.firstIndex(where: { $0.id == reminder.id }) else { return }
         cancelAlerts(for: reminder)
+        if reminder.doneAt == nil && reminder.firstDueAt <= Date() {
+            // 못 한 일을 지워서 제시간 처리율이 올라가지 않게, 이름만 지우고 시각은 남긴다.
+            reminders[index].title = ""
+            reminders[index].deletedAt = Date()
+        } else {
+            reminders.remove(at: index)
+        }
         save()
+    }
+
+    /// 할 일 이름을 뺀 숫자만 복사하고, 무엇을 복사했는지 보여 줄 수 있게 돌려준다.
+    func copyRecord() -> String {
+        let text = Record(reminders: reminders, now: Date()).text
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(text, forType: .string)
+        return text
+    }
+
+    func setOpensAtLogin(_ isOn: Bool) {
+        do {
+            if isOn { try SMAppService.mainApp.register() } else { try SMAppService.mainApp.unregister() }
+            errorMessage = nil
+        } catch {
+            errorMessage = "자동으로 열기를 바꾸지 못했어요: \(error.localizedDescription)"
+        }
+        opensAtLogin = SMAppService.mainApp.status == .enabled
     }
 
     func openNotificationSettings() {
@@ -102,14 +135,12 @@ final class ReminderStore: NSObject, ObservableObject {
     }
 
     /// 알림 허용 여부를 확인하고, 허용돼 있으면 남은 알림을 모두 예약한다.
-    func refreshPermission() async {
-        do {
-            let granted = try await center.requestAuthorization(options: [.alert, .sound])
-            notificationsBlocked = !granted
-        } catch {
-            notificationsBlocked = true
-        }
-        guard !notificationsBlocked else { return }
+    /// 허용할지 묻는 창은 할 일을 저장할 때(asking)만 띄운다.
+    func refreshPermission(asking: Bool = false) async {
+        if asking { _ = try? await center.requestAuthorization(options: [.alert, .sound]) }
+        let status = await center.notificationSettings().authorizationStatus
+        notificationsBlocked = status == .denied || (asking && status == .notDetermined)
+        guard status == .authorized || status == .provisional else { return }
         for reminder in active { await scheduleAlerts(for: reminder) }
     }
 

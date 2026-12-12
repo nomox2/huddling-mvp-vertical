@@ -14,19 +14,19 @@ cat > .build/vfs.yaml <<YAML
 YAML
 FLAGS=(-vfsoverlay .build/vfs.yaml -parse-as-library -swift-version 5)
 
-swiftc $FLAGS -o .build/tests Sources/Reminder.swift Tests/ReminderTests.swift
+swiftc $FLAGS -o .build/tests Sources/Reminder.swift Sources/Record.swift Tests/ReminderTests.swift
 .build/tests
 [[ "$1" == "test" ]] && exit 0
 
 # 애플 실리콘과 인텔 Mac 둘 다에서 돌도록 만들어 하나로 합친다.
 for arch in arm64 x86_64; do
-    swiftc -O $FLAGS -target $arch-apple-macos14.0 -o .build/ReminderMVP-$arch Sources/*.swift
+    swiftc -O $FLAGS -target $arch-apple-macos14.0 -o .build/ReminderVertical-$arch Sources/*.swift
 done
 
-APP=ReminderMVP.app
+APP=ReminderVertical.app
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS"
-lipo -create -output "$APP/Contents/MacOS/ReminderMVP" .build/ReminderMVP-arm64 .build/ReminderMVP-x86_64
+lipo -create -output "$APP/Contents/MacOS/ReminderVertical" .build/ReminderVertical-arm64 .build/ReminderVertical-x86_64
 cp Resources/Info.plist "$APP/Contents/"
 codesign --force --sign - "$APP"
 echo "완성: $PWD/$APP"
