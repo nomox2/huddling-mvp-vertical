@@ -23,10 +23,30 @@ for arch in arm64 x86_64; do
     swiftc -O $FLAGS -target $arch-apple-macos14.0 -o .build/ReminderVertical-$arch Sources/*.swift
 done
 
-APP=ReminderVertical.app
+# 새 앱을 다 만든 다음에 바꾼다. 중간에 실패하면 쓰던 앱이 그대로 남는다.
+NAME=ReminderVertical
+APP=$NAME.app
+NEW=.build/$APP
+rm -rf "$NEW"
+mkdir -p "$NEW/Contents/MacOS"
+lipo -create -output "$NEW/Contents/MacOS/$NAME" .build/$NAME-arm64 .build/$NAME-x86_64
+cp Resources/Info.plist "$NEW/Contents/"
+codesign --force --sign - "$NEW"
+
+# 이전 앱이 예약한 알림은 새 앱이 취소할 수 없으므로, 바꾸기 전에 이전 앱이 직접 취소하게 한다.
+OLD="$APP/Contents/MacOS/$NAME"
+REOPEN=
+if [[ -f "$OLD" ]]; then
+    if grep -q -- "--cancel-scheduled-alerts" "$OLD"; then
+        pkill -x "$NAME" && sleep 1 || true
+        REOPEN=1
+        "$OLD" --cancel-scheduled-alerts || { open "$APP"; echo "이전 알림을 취소하지 못해서 앱을 바꾸지 않았어요."; exit 1; }
+    else
+        echo "이전 앱에는 알림 취소 기능이 없어요. 예전 알림이 남을 수 있어요."
+    fi
+fi
 rm -rf "$APP"
-mkdir -p "$APP/Contents/MacOS"
-lipo -create -output "$APP/Contents/MacOS/ReminderVertical" .build/ReminderVertical-arm64 .build/ReminderVertical-x86_64
-cp Resources/Info.plist "$APP/Contents/"
-codesign --force --sign - "$APP"
+mv "$NEW" "$APP"
 echo "완성: $PWD/$APP"
+# 새 앱이 켜지면서 저장된 할 일의 알림을 다시 예약한다.
+if [[ -n "$REOPEN" ]]; then open "$APP"; fi

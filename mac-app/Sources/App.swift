@@ -1,6 +1,28 @@
 import SwiftUI
+import UserNotifications
 
 @main
+enum Main {
+    static func main() {
+        if CommandLine.arguments.contains("--cancel-scheduled-alerts") { cancelScheduledAlerts() }
+        ReminderApp.main()
+    }
+
+    /// macOS는 새로 만든 앱을 다른 앱으로 여겨서, 이전 앱이 예약한 알림을 새 앱이 취소하지 못한다.
+    /// 그래서 build.sh가 앱을 바꾸기 직전에 이전 앱을 이 명령으로 실행한다. 할 일은 지우지 않는다.
+    private static func cancelScheduledAlerts() -> Never {
+        let center = UNUserNotificationCenter.current()
+        center.getPendingNotificationRequests { before in
+            center.removeAllPendingNotificationRequests()
+            center.getPendingNotificationRequests { after in
+                print("예약된 알림 \(before.count)개 중 \(before.count - after.count)개 취소")
+                exit(after.isEmpty ? 0 : 1)
+            }
+        }
+        dispatchMain()
+    }
+}
+
 struct ReminderApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
     @StateObject private var store = ReminderStore.shared
@@ -301,6 +323,8 @@ struct ContentView: View {
     }
 
     private func submit() {
+        // 시간 칸에 숫자를 한 자리만 치면 아직 값이 바뀌지 않으므로, 칸에서 나와 먼저 확정한다.
+        NSApp.keyWindow?.makeFirstResponder(nil)
         guard canSubmit else { return }
         if let editing {
             store.update(editing, title: trimmedTitle, dueAt: draftDue, alerts: alerts)
