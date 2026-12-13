@@ -266,9 +266,9 @@ struct ContentView: View {
                 Text("지난 할 일").font(.headline)
                 ForEach(store.overdue) { row($0, editLabel: "시간 바꾸기") }
             }
-            Text("다가오는 할 일").font(.headline)
+            Text("진행 중인 일").font(.headline)
             if store.upcoming.isEmpty {
-                Text("다가오는 할 일이 없어요.").foregroundStyle(.secondary)
+                Text("진행 중인 일이 없어요.").foregroundStyle(.secondary)
             }
             ForEach(store.upcoming) { row($0, editLabel: "수정") }
             if !store.doneToday.isEmpty {
