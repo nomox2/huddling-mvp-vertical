@@ -140,7 +140,7 @@ struct ContentView: View {
             quitControl
             // Mac에서 이 앱의 알림이 꺼져 있을 때만 보인다.
             if store.notificationsBlocked {
-                Button("알림 설정") { store.openNotificationSettings() }
+                Button("알림이 꺼져 있어요 · 켜기") { store.openNotificationSettings() }
             }
         }
         .padding(14)

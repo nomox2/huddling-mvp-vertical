@@ -129,8 +129,10 @@ final class ReminderStore: NSObject, ObservableObject {
     }
 
     func openNotificationSettings() {
+        // id를 붙이면 앱 목록이 아니라 이 앱의 알림 설정이 바로 열린다.
+        let id = Bundle.main.bundleIdentifier ?? ""
         NSWorkspace.shared.open(
-            URL(string: "x-apple.systempreferences:com.apple.Notifications-Settings.extension")!
+            URL(string: "x-apple.systempreferences:com.apple.Notifications-Settings.extension?id=\(id)")!
         )
     }
 
