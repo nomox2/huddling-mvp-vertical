@@ -30,7 +30,16 @@ struct ReminderTests {
         check((try? JSONDecoder().decode(Reminder.self, from: Data(old.utf8)))?.alerts == [15, 10, 5, 0], "전에 저장한 할 일도 읽을 수 있음")
         check(Set(all.map(\.id)).count == 4, "알림 4개의 id가 서로 다름")
         check(AlertPlan.upcoming(for: medicine, now: at(12, 20, 52)).count == 2, "이미 지난 예고는 예약하지 않음")
-        check(AlertPlan.upcoming(for: medicine, now: at(12, 21, 0)).isEmpty, "정한 시간 뒤에는 다시 울리지 않음")
+        check(AlertPlan.upcoming(for: medicine, now: at(12, 21, 0)).isEmpty, "정한 시간 뒤에는 고른 알림이 남지 않음")
+        check(AlertPlan.late(for: medicine, now: at(12, 20, 0)).map(\.fireAt) == [at(12, 21, 5), at(12, 21, 10)], "늦으면 5분, 10분 뒤에 한 번씩 알림")
+        check(AlertPlan.late(for: medicine, now: at(12, 21, 10)).isEmpty, "10분이 지나면 더 알리지 않음")
+        check(Set(AlertPlan.ids(for: medicine)).isSuperset(of: AlertPlan.late(for: medicine, now: at(12, 20, 0)).map(\.id)), "끝내면 늦음 알림도 함께 취소됨")
+        check(Set(AlertPlan.ids(for: medicine)).count == 8, "알림 id가 모두 서로 다름")
+        check(AlertPlan.spoken(for: [medicine], after: at(12, 21, 4, 59), through: at(12, 21, 5)) == ["강아지 약. 조금 늦어지고 있습니다. 더 늦기전에 마무리해주세요."], "5분 늦은 문구를 읽음")
+        check(AlertPlan.spoken(for: [medicine], after: at(12, 21, 9, 59), through: at(12, 21, 10)) == ["강아지 약. 10분 늦어졌습니다. 이제는 더 이상 알림이 울리지 않습니다."], "10분 늦은 문구를 읽음")
+        var postponed = medicine
+        postponed.reschedule(to: at(12, 22, 0))
+        check(AlertPlan.late(for: postponed, now: at(12, 21, 2)).map(\.fireAt) == [at(12, 22, 5), at(12, 22, 10)], "시간을 바꾸면 새 시간 기준으로 늦음을 알림")
 
         check(MenuBarText.text(for: [medicine], now: at(12, 20, 14)) == "46분", "예고 전에도 남은 시간 표시")
         check(MenuBarText.text(for: [medicine], now: at(12, 18, 30)) == "2시간", "메뉴바는 큰 단위 하나만 표시")
@@ -41,13 +50,39 @@ struct ReminderTests {
         check(MenuBarText.text(for: [medicine], now: at(12, 21, 0)) == "지금", "정한 시간 표시")
         let laundry = Reminder(title: "세탁기", dueAt: at(12, 21, 10), createdAt: at(12, 20, 0))
         check(MenuBarText.text(for: [medicine, laundry], now: at(12, 21, 5)) == "5분", "지난 일보다 다가오는 일을 먼저 표시")
+        func bar(_ now: Date) -> Double? { MenuBarText.status(for: [medicine], now: now)?.progress }
+        check(bar(at(12, 20, 0)) == 0, "적은 때에는 막대가 비어 있음")
+        check(bar(at(12, 20, 30)) == 0.5, "절반이 지나면 막대도 절반")
+        check(bar(at(12, 21, 0)) == 1, "정한 시간에는 막대가 꽉 참")
+        check(bar(at(12, 21, 10)) == nil, "보여 줄 일이 없으면 막대도 없음")
 
-        check(AlertPlan.spoken(for: [medicine], after: at(12, 20, 54, 59), through: at(12, 20, 55)) == ["강아지 약. 5분 전입니다. 지금 끝내셔도 됩니다."], "시간이 되면 할 일 이름과 문구를 읽음")
+        check(AlertPlan.spoken(for: [medicine], after: at(12, 20, 54, 59), through: at(12, 20, 55)) == ["강아지 약. 5분 전입니다. 지금 마무리하셔도 됩니다."], "시간이 되면 할 일 이름과 문구를 읽음")
         check(AlertPlan.spoken(for: [medicine], after: at(12, 20, 55), through: at(12, 20, 55, 1)).isEmpty, "같은 알림을 두 번 읽지 않음")
         check(AlertPlan.spoken(for: [medicine], after: at(12, 20, 40), through: at(12, 20, 58)).isEmpty, "Mac이 잠든 사이 지난 알림은 읽지 않음")
 
+        // 정시 전 카운트다운. 1초마다 확인하는 앱처럼 20:59:45부터 21:00:05까지 돌려 본다.
+        func count(_ reminders: [Reminder]) -> [String] {
+            (0..<20).compactMap { i in
+                let last = at(12, 20, 59, 45).addingTimeInterval(Double(i) + 0.4)
+                return AlertPlan.countdownWord(for: reminders, after: last, through: last.addingTimeInterval(1))
+            }
+        }
+        let words = ["10초 남았습니다.", "오", "사", "삼", "이", "일"]
+        check(count([medicine]) == words, "10초 전에 알리고 5부터 셈")
+        var twin = medicine
+        twin.id = UUID()
+        check(count([medicine, twin]) == words, "같은 시간에 할 일이 여러 개여도 한 번만 셈")
+        var noZero = medicine
+        noZero.alertMinutes = [5]
+        check(count([noZero]).isEmpty, "정시 알림을 고르지 않으면 세지 않음")
+        var finished = medicine
+        finished.doneAt = at(12, 20, 58)
+        check(count([finished]).isEmpty, "끝낸 일은 세지 않음")
+        check(AlertPlan.countdownWord(for: [medicine], after: at(12, 20, 50), through: at(12, 20, 59, 53)) == nil, "늦은 카운트다운은 읽지 않음")
+
         medicine.doneAt = at(12, 20, 50)
         check(AlertPlan.upcoming(for: medicine, now: at(12, 20, 51)).isEmpty, "끝낸 일은 알리지 않음")
+        check(AlertPlan.late(for: medicine, now: at(12, 21, 1)).isEmpty, "끝낸 일은 늦었다고 알리지 않음")
         check(MenuBarText.text(for: [medicine], now: at(12, 20, 51)) == nil, "끝낸 일은 메뉴바에서 사라짐")
 
         let late = at(12, 21, 0)

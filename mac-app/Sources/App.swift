@@ -31,9 +31,12 @@ struct ReminderApp: App {
         MenuBarExtra {
             ContentView().environmentObject(store)
         } label: {
-            Image(systemName: "bell")
-            if let text = MenuBarText.text(for: store.reminders, now: store.now) {
-                Text(text)
+            if let status = MenuBarText.status(for: store.reminders, now: store.now) {
+                Image(nsImage: MenuBarIcon.bar(progress: status.progress))
+                Text(status.text)
+            } else {
+                // 보여 줄 할 일이 없어도 앱을 누를 곳은 있어야 한다.
+                Image(systemName: "bell")
             }
         }
         .menuBarExtraStyle(.window)

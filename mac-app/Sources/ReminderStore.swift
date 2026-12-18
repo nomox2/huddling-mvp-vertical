@@ -65,12 +65,19 @@ final class ReminderStore: NSObject, ObservableObject {
         let last = now
         now = Date()
         guard speechEnabled else { return }
-        for text in AlertPlan.spoken(for: reminders, after: last, through: now) {
-            let utterance = AVSpeechUtterance(string: text)
-            utterance.voice = AVSpeechSynthesisVoice(language: "ko-KR")
-            utterance.preUtteranceDelay = 1 // 알림음이 끝난 뒤에 읽는다.
-            synthesizer.speak(utterance)
+        if let word = AlertPlan.countdownWord(for: reminders, after: last, through: now) {
+            speak(word, delay: 0)
         }
+        for text in AlertPlan.spoken(for: reminders, after: last, through: now) {
+            speak(text, delay: 1) // 알림음이 끝난 뒤에 읽는다.
+        }
+    }
+
+    private func speak(_ text: String, delay: TimeInterval) {
+        let utterance = AVSpeechUtterance(string: text)
+        utterance.voice = AVSpeechSynthesisVoice(language: "ko-KR")
+        utterance.preUtteranceDelay = delay
+        synthesizer.speak(utterance)
     }
 
     func add(title: String, dueAt: Date, alerts: Set<Int>) {
@@ -148,7 +155,8 @@ final class ReminderStore: NSObject, ObservableObject {
 
     // 같은 id로 다시 예약하면 덮어쓰므로 알림이 겹치지 않는다.
     private func scheduleAlerts(for reminder: Reminder) async {
-        for alert in AlertPlan.upcoming(for: reminder, now: Date()) {
+        let now = Date()
+        for alert in AlertPlan.upcoming(for: reminder, now: now) + AlertPlan.late(for: reminder, now: now) {
             let content = UNMutableNotificationContent()
             content.title = reminder.title
             content.body = alert.message

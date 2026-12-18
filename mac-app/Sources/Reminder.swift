@@ -38,14 +38,20 @@ struct PlannedAlert: Equatable {
 enum AlertPlan {
     static let defaultMinutes: Set<Int> = [15, 10, 5, 0]
 
-    /// PRD '지킬 것' 2번: 고른 때에 한 번씩만 알리고, 정한 시간 뒤에는 알리지 않는다.
+    /// PRD '지킬 것' 2번: 고른 때에 한 번씩만 알린다.
     static let steps: [(minutesBefore: Int, message: String)] = [
-        (30, "자, 슬슬 준비하세요. 30분 남았습니다."),
+        (30, "슬슬 준비하세요. 30분 남았습니다."),
         (20, "슬슬 마무리하세요. 20분 남았습니다."),
         (15, "슬슬 준비하세요. 15분 남았습니다."),
         (10, "10분 전입니다. 슬슬 마무리하세요."),
-        (5, "5분 전입니다. 지금 끝내셔도 됩니다."),
+        (5, "5분 전입니다. 지금 마무리하셔도 됩니다."),
         (0, "시간이 됐습니다. 하던 일은 잠시 멈춰주세요"),
+    ]
+
+    /// 정한 시간이 지나도 끝내지 않은 일에 한 번씩만 더 알린다. 고르는 알림이 아니라서 화면의 체크 목록에는 없다.
+    static let lateSteps: [(minutesLate: Int, message: String)] = [
+        (5, "조금 늦어지고 있습니다. 더 늦기전에 마무리해주세요."),
+        (10, "10분 늦어졌습니다. 이제는 더 이상 알림이 울리지 않습니다."),
     ]
 
     static func label(_ minutesBefore: Int) -> String {
@@ -59,9 +65,25 @@ enum AlertPlan {
 
     static func ids(for reminder: Reminder) -> [String] {
         steps.map { "\(reminder.id.uuidString)-\($0.minutesBefore)" }
+            + lateSteps.map { lateID(for: reminder, $0.minutesLate) }
     }
 
-    /// 앞으로 울릴 알림만 돌려준다. 끝낸 일이나 이미 지난 알림은 빠진다.
+    private static func lateID(for reminder: Reminder, _ minutesLate: Int) -> String {
+        "\(reminder.id.uuidString)-late-\(minutesLate)"
+    }
+
+    /// 앞으로 울릴 '늦었어요' 알림. 끝내거나 지운 일은 빠지고, 시간을 바꾸면 새 시간을 기준으로 한다.
+    static func late(for reminder: Reminder, now: Date) -> [PlannedAlert] {
+        guard reminder.isOpen else { return [] }
+        return lateSteps.compactMap { step in
+            let fireAt = reminder.dueAt.addingTimeInterval(Double(step.minutesLate) * 60)
+            guard fireAt > now else { return nil }
+            return PlannedAlert(id: lateID(for: reminder, step.minutesLate), minutesBefore: -step.minutesLate,
+                                fireAt: fireAt, message: step.message)
+        }
+    }
+
+    /// 고른 알림 중 앞으로 울릴 것만 돌려준다. 끝낸 일이나 이미 지난 알림은 빠진다.
     static func upcoming(for reminder: Reminder, now: Date) -> [PlannedAlert] {
         guard reminder.isOpen else { return [] }
         return zip(ids(for: reminder), steps).compactMap { id, step in
@@ -75,10 +97,27 @@ enum AlertPlan {
     /// Mac이 잠들었다 깨면 남은 시간이 틀리므로, 30초 넘게 지난 알림은 읽지 않는다.
     static func spoken(for reminders: [Reminder], after last: Date, through now: Date) -> [String] {
         reminders.flatMap { reminder in
-            upcoming(for: reminder, now: last)
+            (upcoming(for: reminder, now: last) + late(for: reminder, now: last))
                 .filter { $0.fireAt <= now && now.timeIntervalSince($0.fireAt) <= 30 }
                 .map { "\(reminder.title). \($0.message)" }
         }
+    }
+
+    /// 정시 전 카운트다운. "10초 남았습니다"를 말하는 동안 숫자가 겹치지 않게 5부터 센다.
+    static let countdown: [(secondsBefore: Int, message: String)] = [
+        (10, "10초 남았습니다."), (5, "오"), (4, "사"), (3, "삼"), (2, "이"), (1, "일"),
+    ]
+
+    /// 지난 확인 뒤로 시간이 된 카운트다운 말. 정시 알림을 고른 할 일만 세고, 여러 개가 겹쳐도 한 번만 센다.
+    /// 1.5초 넘게 늦은 숫자는 틀린 말이 되므로 읽지 않는다.
+    static func countdownWord(for reminders: [Reminder], after last: Date, through now: Date) -> String? {
+        let dues = reminders.filter { $0.isOpen && $0.alerts.contains(0) }.map(\.dueAt)
+        return countdown.last { step in
+            dues.contains { due in
+                let at = due.addingTimeInterval(-Double(step.secondsBefore))
+                return at > last && at <= now && now.timeIntervalSince(at) <= 1.5
+            }
+        }?.message
     }
 }
 
@@ -116,13 +155,25 @@ enum MenuBarText {
     /// 글자가 길면 메뉴바가 꽉 찼을 때 macOS가 아이콘째 숨기므로, 할 일 이름 없이 큰 단위 하나만 쓴다.
     /// 예: "12분", "2시간"(2시간 이상 3시간 미만), "3일"
     static func text(for reminders: [Reminder], now: Date) -> String? {
+        status(for: reminders, now: now)?.text
+    }
+
+    /// 글자와 막대가 찬 정도. 막대는 할 일을 적은 때 0에서 시작해 정한 시간에 1이 된다.
+    static func status(for reminders: [Reminder], now: Date) -> (text: String, progress: Double)? {
         let open = reminders.filter(\.isOpen).sorted { $0.dueAt < $1.dueAt }
         let next = open.first { $0.dueAt > now }
         let left = next.map { DueTime.minutesLeft(until: $0.dueAt, now: now) }
         // 곧 할 일이 먼저, 그다음 방금 시간이 된 일(10분 동안), 마지막이 아직 먼 할 일이다.
-        if let next, let left, left <= next.alerts.max() ?? 0 { return short(left) }
-        if open.contains(where: { $0.dueAt <= now && now.timeIntervalSince($0.dueAt) < 600 }) { return "지금" }
-        return left.map(short)
+        if let next, let left, left <= next.alerts.max() ?? 0 { return (short(left), progress(of: next, now: now)) }
+        if open.contains(where: { $0.dueAt <= now && now.timeIntervalSince($0.dueAt) < 600 }) { return ("지금", 1) }
+        guard let next, let left else { return nil }
+        return (short(left), progress(of: next, now: now))
+    }
+
+    private static func progress(of reminder: Reminder, now: Date) -> Double {
+        let total = reminder.dueAt.timeIntervalSince(reminder.createdAt)
+        guard total > 0 else { return 1 }
+        return min(1, max(0, now.timeIntervalSince(reminder.createdAt) / total))
     }
 
     private static func short(_ minutes: Int) -> String {
