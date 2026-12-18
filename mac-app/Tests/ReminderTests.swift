@@ -23,7 +23,7 @@ struct ReminderTests {
         check(MenuBarText.text(for: [picked], now: at(12, 20, 30)) == "30분", "30분 전을 고르면 메뉴바도 30분 전부터 표시")
         picked.alertMinutes = [20, 0]
         check(AlertPlan.upcoming(for: picked, now: at(12, 20, 0)).map(\.fireAt) == [at(12, 20, 40), at(12, 21, 0)], "20분 전을 고르면 20분 전에 알림")
-        check(AlertPlan.spoken(for: [picked], after: at(12, 20, 39, 59), through: at(12, 20, 40)) == ["강아지 약. 20분 남았습니다."], "20분 전 문구를 읽음")
+        check(AlertPlan.spoken(for: [picked], after: at(12, 20, 39, 59), through: at(12, 20, 40)) == ["강아지 약. 슬슬 마무리하세요. 20분 남았습니다."], "20분 전 문구를 읽음")
         picked.alertMinutes = [30]
         check(AlertPlan.upcoming(for: picked, now: at(12, 20, 50)).isEmpty, "고른 알림이 모두 지났으면 울릴 알림 없음")
         let old = #"{"id":"B9FB1985-8DEA-4610-A71C-BB2F2EBEE6DF","title":"옛 할 일","dueAt":1,"createdAt":0}"#
@@ -42,7 +42,7 @@ struct ReminderTests {
         let laundry = Reminder(title: "세탁기", dueAt: at(12, 21, 10), createdAt: at(12, 20, 0))
         check(MenuBarText.text(for: [medicine, laundry], now: at(12, 21, 5)) == "5분", "지난 일보다 다가오는 일을 먼저 표시")
 
-        check(AlertPlan.spoken(for: [medicine], after: at(12, 20, 54, 59), through: at(12, 20, 55)) == ["강아지 약. 마무리 할 시간입니다. 5분 남았습니다."], "시간이 되면 할 일 이름과 문구를 읽음")
+        check(AlertPlan.spoken(for: [medicine], after: at(12, 20, 54, 59), through: at(12, 20, 55)) == ["강아지 약. 5분 전입니다. 지금 끝내셔도 됩니다."], "시간이 되면 할 일 이름과 문구를 읽음")
         check(AlertPlan.spoken(for: [medicine], after: at(12, 20, 55), through: at(12, 20, 55, 1)).isEmpty, "같은 알림을 두 번 읽지 않음")
         check(AlertPlan.spoken(for: [medicine], after: at(12, 20, 40), through: at(12, 20, 58)).isEmpty, "Mac이 잠든 사이 지난 알림은 읽지 않음")
 
