@@ -55,7 +55,7 @@ struct DeliveryCard: View {
 
     /// 예: "12분 남음 · 빨래 널기". 이름이 길면 이름만 줄어든다.
     private var detail: String {
-        guard let reminder else { return "리마인드 받을 시각을 정해 주세요." }
+        guard let reminder else { return "할일을 배달받을 시각을 정해 주세요." }
         return "\(DueTime.status(of: reminder.dueAt, now: now)) · \(reminder.title)"
     }
 
