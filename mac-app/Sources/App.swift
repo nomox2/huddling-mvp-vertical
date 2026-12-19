@@ -172,6 +172,7 @@ struct ContentView: View {
         }
         .padding(14)
         .frame(width: 350)
+        .toggleStyle(MintCheckbox())
         .onAppear {
             titleFocused = true
             confirmingQuit = false
@@ -220,7 +221,7 @@ struct ContentView: View {
                         Button(action: resetForm) { Text("취소").frame(maxWidth: .infinity) }
                     }
                     Button(action: submit) { Text(editing == nil ? "일정 등록하기" : "확인").frame(maxWidth: .infinity) }
-                        .buttonStyle(.borderedProminent)
+                        .buttonStyle(MintButton())
                         .disabled(!canSubmit)
                 }
             }
