@@ -68,15 +68,11 @@ struct AlertCardView: View {
 
     var body: some View {
         DeliveryCard(reminder: reminder, now: now, message: message)
-            .padding(16)
-            .background(Color(nsColor: .windowBackgroundColor), in: shape)
-            .overlay(shape.strokeBorder(.primary.opacity(0.12)))
-            .contentShape(shape)
+            .modifier(FloatingCard())
+            .contentShape(FloatingCard.shape)
             .onTapGesture(perform: close)
             .accessibilityAction(named: "닫기", close)
     }
-
-    private var shape: RoundedRectangle { RoundedRectangle(cornerRadius: 24, style: .continuous) }
 }
 
 /// 다른 앱을 쓰는 중에도 한 번만 눌러 닫을 수 있게 한다.

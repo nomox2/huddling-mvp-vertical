@@ -17,16 +17,20 @@ final class DeliveryShow: NSObject {
     private var sounds: [String: NSSound] = [:]
     private var withSound = true
     private var arrival = Date()
+    private var isPreview = false
+    private var next: Reminder? // 미리 보기에서 보여 줄 다음 일정
     private var stage: NSWindow? // 비어 있지 않으면 장면이 나오는 중
     private var parcel: NSWindow?
     private var cardUntil: TimeInterval = 0
 
     /// 이미 나오는 중이면 다시 시작하지 않는다. 같은 시간에 할 일이 여러 개여도 한 번만 나온다.
-    func play(arrival: Date, withSound: Bool) {
+    func play(arrival: Date, withSound: Bool, isPreview: Bool = false, next: Reminder? = nil) {
         guard stage == nil, let art = loadArt() else { return }
         let mouse = NSEvent.mouseLocation
         guard let screen = NSScreen.screens.first(where: { $0.frame.contains(mouse) }) ?? NSScreen.main else { return }
         self.arrival = arrival
+        self.isPreview = isPreview
+        self.next = next
         self.withSound = withSound
         cardUntil = 0
         snow(on: screen)
@@ -183,62 +187,17 @@ final class DeliveryShow: NSObject {
     @objc private func openParcel() {
         guard let parcel, let screen = parcel.screen else { return }
         let visible = screen.visibleFrame
-        let size = NSSize(width: 342, height: 126)
+        let view = next.map(ParcelCard.view(next:)) ?? ParcelCard.view(title: Self.clock(arrival), message: isPreview ? nil : "이제 마무리하시고 일어나세요.")
+        let size = view.fittingSize
         let x = max(visible.minX + 8, min(parcel.frame.midX - size.width / 2, visible.maxX - size.width - 8))
         parcel.orderOut(nil)
         self.parcel = nil
         cardUntil = ProcessInfo.processInfo.systemUptime + 3
         let window = overlay(frame: NSRect(origin: NSPoint(x: x, y: visible.minY + 22), size: size), level: Self.level.rawValue + 1)
-        window.contentView = card(size: size)
+        window.contentView = view
+        window.hasShadow = true
         window.orderFrontRegardless()
         DispatchQueue.main.asyncAfter(deadline: .now() + 3) { window.orderOut(nil) }
-    }
-
-    private func card(size: NSSize) -> NSView {
-        func box(_ frame: NSRect, _ color: NSColor, radius: CGFloat) -> NSView {
-            let view = NSView(frame: frame)
-            view.wantsLayer = true
-            view.layer?.backgroundColor = color.cgColor
-            view.layer?.cornerRadius = radius
-            return view
-        }
-        func text(_ string: String, _ font: NSFont, _ color: NSColor, _ frame: NSRect) -> NSTextField {
-            let label = NSTextField(labelWithString: string)
-            label.font = font
-            label.textColor = color
-            label.frame = frame
-            return label
-        }
-        let card = box(NSRect(origin: .zero, size: size), .white, radius: 19)
-        card.layer?.masksToBounds = true
-        card.layer?.borderWidth = 1
-        card.layer?.borderColor = NSColor(red: 0.82, green: 0.92, blue: 0.88, alpha: 1).cgColor
-        card.addSubview(text("할일배달부", .systemFont(ofSize: 11, weight: .semibold), NSColor(white: 0.25, alpha: 1),
-                             NSRect(x: 16, y: 97, width: 110, height: 17)))
-        let badge = text("도착", .systemFont(ofSize: 11, weight: .semibold), NSColor(red: 0.09, green: 0.36, blue: 0.29, alpha: 1),
-                         NSRect(x: size.width - 69, y: 94, width: 53, height: 20))
-        badge.alignment = .center
-        badge.wantsLayer = true
-        badge.layer?.backgroundColor = NSColor(red: 0.84, green: 0.97, blue: 0.92, alpha: 1).cgColor
-        badge.layer?.cornerRadius = 7
-        card.addSubview(badge)
-        card.addSubview(text(Self.clock(arrival), .monospacedDigitSystemFont(ofSize: 19, weight: .semibold),
-                             NSColor(white: 0.08, alpha: 1), NSRect(x: 16, y: 62, width: 231, height: 26)))
-        card.addSubview(text("이제 마무리하시고 일어나세요.", .systemFont(ofSize: 13, weight: .medium),
-                             NSColor(white: 0.18, alpha: 1), NSRect(x: 16, y: 33, width: 231, height: 22)))
-        card.addSubview(box(NSRect(x: 16, y: 15, width: size.width - 32, height: 3),
-                            NSColor(red: 0.36, green: 0.78, blue: 0.67, alpha: 1), radius: 1.5))
-        if let rider = art?.rider {
-            let portrait = NSImageView(frame: NSRect(x: 251, y: 24, width: 75, height: 65))
-            portrait.image = NSImage(size: NSSize(width: 74, height: 68), flipped: false) { rect in
-                rider.draw(in: rect, from: NSRect(x: rider.size.width * 0.21, y: rider.size.height * 0.06,
-                                                  width: rider.size.width * 0.6, height: rider.size.height * 0.86),
-                           operation: .sourceOver, fraction: 1)
-                return true
-            }
-            card.addSubview(portrait)
-        }
-        return card
     }
 
     /// 예: "오후 9시 정각입니다.", "오후 9시 5분입니다."

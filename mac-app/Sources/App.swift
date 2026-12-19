@@ -147,23 +147,23 @@ struct ContentView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             DeliveryCard(reminder: MenuBarText.focus(for: store.reminders, now: store.now), now: store.now)
-            Divider()
             form
             if let message = store.errorMessage {
                 Text(message).font(.caption).foregroundStyle(.red)
             }
-            Divider()
             list
-            Divider()
-            Toggle("음성으로 읽어 주기", isOn: $store.speechEnabled)
-            HStack {
-                Toggle("정한 시간에 배달원 보기", isOn: $store.deliveryEnabled)
-                Spacer()
-                Button("미리 보기") { store.preview() }
+            VStack(alignment: .leading, spacing: 8) {
+                Toggle("음성으로 읽어 주기", isOn: $store.speechEnabled)
+                HStack {
+                    Toggle("정한 시간에 배달원 보기", isOn: $store.deliveryEnabled)
+                    Spacer()
+                    Button("미리 보기") { store.preview() }
+                }
+                Toggle("Mac을 켤 때 자동으로 열기", isOn: Binding {
+                    store.opensAtLogin
+                } set: { store.setOpensAtLogin($0) })
             }
-            Toggle("Mac을 켤 때 자동으로 열기", isOn: Binding {
-                store.opensAtLogin
-            } set: { store.setOpensAtLogin($0) })
+            .panel()
             quitControl
             // Mac에서 이 앱의 알림이 꺼져 있을 때만 보인다.
             if store.notificationsBlocked {
@@ -189,42 +189,45 @@ struct ContentView: View {
     private var form: some View {
         VStack(alignment: .leading, spacing: 8) {
             Text(editing == nil ? "새 할 일" : "할 일 수정").font(.headline)
-            TextField("할 일 (예: 강아지 약)", text: $title)
-                .textFieldStyle(.roundedBorder)
-                .focused($titleFocused)
-                .onSubmit(submit)
-                .onChange(of: trimmedTitle.isEmpty) { _, isEmpty in
-                    if !isEmpty && editing == nil { time = Date().addingTimeInterval(30 * 60) }
-                }
-            if !trimmedTitle.isEmpty || editing != nil {
-                HStack {
-                    Text("언제 할까요?")
-                    Spacer()
-                    Text(dayLabel(draftDue)).foregroundStyle(.secondary)
-                }
-                HStack {
-                    DatePicker("날짜", selection: $time, displayedComponents: .date).labelsHidden()
-                    DatePicker("할 시간", selection: $time, displayedComponents: .hourAndMinute).labelsHidden()
-                }
-                .environment(\.locale, Locale(identifier: "ko_KR"))
-                Text("언제 알릴까요?")
-                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), alignment: .leading), count: 3), spacing: 6) {
-                    ForEach(AlertPlan.steps.map(\.minutesBefore).reversed(), id: \.self) { minutes in
-                        Toggle(AlertPlan.label(minutes), isOn: alertBinding(minutes))
+            VStack(alignment: .leading, spacing: 8) {
+                TextField("할 일 (예: 강아지 약)", text: $title)
+                    .textFieldStyle(.roundedBorder)
+                    .focused($titleFocused)
+                    .onSubmit(submit)
+                    .onChange(of: trimmedTitle.isEmpty) { _, isEmpty in
+                        if !isEmpty && editing == nil { time = Date().addingTimeInterval(30 * 60) }
                     }
-                }
-                if let alertNotice {
-                    Text(alertNotice).font(.caption).foregroundStyle(.red)
-                }
-                HStack {
-                    if editing != nil {
-                        Button(action: resetForm) { Text("취소").frame(maxWidth: .infinity) }
+                if !trimmedTitle.isEmpty || editing != nil {
+                    HStack {
+                        Text("언제 할까요?")
+                        Spacer()
+                        Text(dayLabel(draftDue)).foregroundStyle(.secondary)
                     }
-                    Button(action: submit) { Text(editing == nil ? "일정 등록하기" : "확인").frame(maxWidth: .infinity) }
-                        .buttonStyle(MintButton())
-                        .disabled(!canSubmit)
+                    HStack {
+                        DatePicker("날짜", selection: $time, displayedComponents: .date).labelsHidden()
+                        DatePicker("할 시간", selection: $time, displayedComponents: .hourAndMinute).labelsHidden()
+                    }
+                    .environment(\.locale, Locale(identifier: "ko_KR"))
+                    Text("언제 알릴까요?")
+                    LazyVGrid(columns: Array(repeating: GridItem(.flexible(), alignment: .leading), count: 3), spacing: 6) {
+                        ForEach(AlertPlan.steps.map(\.minutesBefore).reversed(), id: \.self) { minutes in
+                            Toggle(AlertPlan.label(minutes), isOn: alertBinding(minutes))
+                        }
+                    }
+                    if let alertNotice {
+                        Text(alertNotice).font(.caption).foregroundStyle(.red)
+                    }
+                    HStack {
+                        if editing != nil {
+                            Button(action: resetForm) { Text("취소").frame(maxWidth: .infinity) }
+                        }
+                        Button(action: submit) { Text(editing == nil ? "일정 등록하기" : "확인").frame(maxWidth: .infinity) }
+                            .buttonStyle(MintButton())
+                            .disabled(!canSubmit)
+                    }
                 }
             }
+            .panel()
         }
     }
 
@@ -240,6 +243,7 @@ struct ContentView: View {
                     Button("종료", role: .destructive) { NSApp.terminate(nil) }
                 }
             }
+            .panel()
         } else {
             Button("앱 종료") { confirmingQuit = true }
                 .buttonStyle(.plain)
@@ -249,8 +253,8 @@ struct ContentView: View {
 
     // 할 일이 많으면 창이 화면보다 길어지지 않게 목록만 스크롤한다.
     @ViewBuilder private var list: some View {
-        if store.active.count + store.doneToday.count > 6 {
-            ScrollView { listContent.padding(.trailing, 12) }.frame(height: 300)
+        if store.active.count + store.doneToday.count > 3 {
+            ScrollView { listContent.padding(.trailing, 12) }.frame(height: 260)
         } else {
             listContent
         }
@@ -264,40 +268,50 @@ struct ContentView: View {
             }
             Text("배달 중인 할 일").font(.headline)
             if store.upcoming.isEmpty {
-                Text("배달 중인 할 일이 없어요.").foregroundStyle(.secondary)
+                Text("배달 중인 할 일이 없어요.").foregroundStyle(.secondary).panel()
             }
             ForEach(store.upcoming) { row($0, editLabel: "수정") }
             if !store.doneToday.isEmpty {
                 Text("오늘 받은 할 일").font(.headline)
-                ForEach(store.doneToday) { reminder in
-                    HStack {
-                        Text(reminder.title).strikethrough().lineLimit(1)
-                        Spacer()
-                        Text(reminder.doneAt.map(clock) ?? "").font(.caption)
-                        deleteButton(reminder)
+                VStack(spacing: 8) {
+                    ForEach(store.doneToday) { reminder in
+                        HStack {
+                            Text(reminder.title).strikethrough().lineLimit(1)
+                            Spacer()
+                            Text(reminder.doneAt.map(clock) ?? "").font(.caption)
+                            deleteButton(reminder)
+                        }
+                        .foregroundStyle(.secondary)
                     }
-                    .foregroundStyle(.secondary)
                 }
+                .panel()
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
+    /// 배달 현황처럼 시간을 먼저, 크게 보여 준다.
     private func row(_ reminder: Reminder, editLabel: String) -> some View {
-        HStack {
-            VStack(alignment: .leading, spacing: 2) {
+        VStack(alignment: .leading, spacing: 4) {
+            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                Text(clock(reminder.dueAt)).font(.system(size: 17, weight: .bold).monospacedDigit())
+                Text(dayLabel(reminder.dueAt)).font(.caption).foregroundStyle(.secondary)
+                Spacer()
+                Text(DueTime.status(of: reminder.dueAt, now: store.now)).font(.caption).foregroundStyle(.secondary)
+            }
+            .lineLimit(1)
+            HStack {
                 Text(reminder.title).lineLimit(2)
-                Text(status(reminder)).font(.caption).foregroundStyle(.secondary)
-                    .fixedSize() // 시간은 "…"로 줄이지 않는다.
+                Spacer()
+                Button(editLabel) { startEditing(reminder) }
+                Button("끝냄") {
+                    store.markDone(reminder)
+                    if editing?.id == reminder.id { resetForm() }
+                }
+                deleteButton(reminder)
             }
-            Spacer()
-            Button(editLabel) { startEditing(reminder) }
-            Button("끝냄") {
-                store.markDone(reminder)
-                if editing?.id == reminder.id { resetForm() }
-            }
-            deleteButton(reminder)
         }
+        .panel()
     }
 
     private func deleteButton(_ reminder: Reminder) -> some View {
@@ -335,10 +349,6 @@ struct ContentView: View {
         title = ""
         alerts = store.alertMinutes
         titleFocused = true
-    }
-
-    private func status(_ reminder: Reminder) -> String {
-        "\(dayLabel(reminder.dueAt)) \(clock(reminder.dueAt)) · \(DueTime.status(of: reminder.dueAt, now: store.now))"
     }
 
     private func clock(_ date: Date) -> String {

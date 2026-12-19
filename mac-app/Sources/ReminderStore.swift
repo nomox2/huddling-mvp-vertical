@@ -93,15 +93,14 @@ final class ReminderStore: NSObject, ObservableObject {
     }
 
     /// 음성을 껐으면 조용히 쓰고 싶은 것이므로 배달원도 소리 없이 나온다.
-    private func playDelivery(arrival: Date = Date()) {
+    private func playDelivery(arrival: Date) {
         delivery.play(arrival: arrival, withSound: speechEnabled)
     }
 
-    /// 시간이 됐을 때 나오는 카드와 배달원을 지금 한 번 보여 준다.
+    /// 배달원을 지금 한 번 보여 준다. 도착한 할 일이 없으므로 알림 카드는 띄우지 않고,
+    /// 상자를 누르면 다음 일정을 보여 준다.
     func preview() {
-        let sample = Reminder(title: "미리 보기", dueAt: Date(), createdAt: Date())
-        alertCards.show(sample, message: AlertPlan.steps.last!.message, now: Date())
-        playDelivery()
+        delivery.play(arrival: Date(), withSound: speechEnabled, isPreview: true, next: upcoming.first)
     }
 
     private func speak(_ text: String, delay: TimeInterval) {
