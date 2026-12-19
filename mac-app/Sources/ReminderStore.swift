@@ -20,6 +20,10 @@ final class ReminderStore: NSObject, ObservableObject {
         }
     }
 
+    @Published var deliveryEnabled: Bool {
+        didSet { UserDefaults.standard.set(deliveryEnabled, forKey: "deliveryEnabled") }
+    }
+
     /// 새 할 일에 쓸 알림 시간. 마지막에 고른 것을 기억한다.
     @Published var alertMinutes: Set<Int> {
         didSet { UserDefaults.standard.set(alertMinutes.sorted(), forKey: "alertMinutes") }
@@ -28,6 +32,8 @@ final class ReminderStore: NSObject, ObservableObject {
     private let center = UNUserNotificationCenter.current()
     private let fileURL: URL
     private let synthesizer = AVSpeechSynthesizer()
+    private let delivery = DeliveryShow()
+    private let alertCards = AlertCards()
     private var timer: Timer?
     private var activity: NSObjectProtocol?
 
@@ -46,10 +52,12 @@ final class ReminderStore: NSObject, ObservableObject {
             .appending(path: Bundle.main.bundleIdentifier ?? "com.nomox2.reminder-vertical")
             .appending(path: "reminders.json")
         speechEnabled = UserDefaults.standard.object(forKey: "speechEnabled") as? Bool ?? true
+        deliveryEnabled = UserDefaults.standard.object(forKey: "deliveryEnabled") as? Bool ?? true
         alertMinutes = (UserDefaults.standard.array(forKey: "alertMinutes") as? [Int]).map(Set.init)
             ?? AlertPlan.defaultMinutes
         super.init()
         center.delegate = self
+        center.removeAllDeliveredNotifications() // 앱이 꺼진 동안 온 기본 알림이 화면에 남아 있으면 치운다.
         load()
         // macOS가 뒤에 있는 앱을 느리게 만들면 음성이 늦으므로 막는다. Mac이 잠드는 것은 막지 않는다.
         activity = ProcessInfo.processInfo.beginActivity(
@@ -64,6 +72,17 @@ final class ReminderStore: NSObject, ObservableObject {
     private func tick() {
         let last = now
         now = Date()
+        if deliveryEnabled, let due = AlertPlan.arrival(for: reminders, after: last, through: now) {
+            playDelivery(arrival: due)
+        }
+        let due = AlertPlan.due(for: reminders, after: last, through: now)
+        if !due.isEmpty {
+            // 같은 알림이 두 번 뜨지 않게, 뒤따라 올 Mac 기본 알림을 취소하고 카드를 띄운다.
+            center.removePendingNotificationRequests(withIdentifiers: due.map(\.alert.id))
+            center.removeAllDeliveredNotifications()
+            due.forEach { alertCards.show($0.reminder, message: $0.alert.message, now: now) }
+            NSSound(named: "Glass")?.play()
+        }
         guard speechEnabled else { return }
         if let word = AlertPlan.countdownWord(for: reminders, after: last, through: now) {
             speak(word, delay: 0)
@@ -71,6 +90,18 @@ final class ReminderStore: NSObject, ObservableObject {
         for text in AlertPlan.spoken(for: reminders, after: last, through: now) {
             speak(text, delay: 1) // 알림음이 끝난 뒤에 읽는다.
         }
+    }
+
+    /// 음성을 껐으면 조용히 쓰고 싶은 것이므로 배달원도 소리 없이 나온다.
+    private func playDelivery(arrival: Date = Date()) {
+        delivery.play(arrival: arrival, withSound: speechEnabled)
+    }
+
+    /// 시간이 됐을 때 나오는 카드와 배달원을 지금 한 번 보여 준다.
+    func preview() {
+        let sample = Reminder(title: "미리 보기", dueAt: Date(), createdAt: Date())
+        alertCards.show(sample, message: AlertPlan.steps.last!.message, now: Date())
+        playDelivery()
     }
 
     private func speak(_ text: String, delay: TimeInterval) {
@@ -117,14 +148,6 @@ final class ReminderStore: NSObject, ObservableObject {
         save()
     }
 
-    /// 할 일 이름을 뺀 숫자만 복사하고, 무엇을 복사했는지 보여 줄 수 있게 돌려준다.
-    func copyRecord() -> String {
-        let text = Record(reminders: reminders, now: Date()).text
-        NSPasteboard.general.clearContents()
-        NSPasteboard.general.setString(text, forType: .string)
-        return text
-    }
-
     func setOpensAtLogin(_ isOn: Bool) {
         do {
             if isOn { try SMAppService.mainApp.register() } else { try SMAppService.mainApp.unregister() }
@@ -162,7 +185,7 @@ final class ReminderStore: NSObject, ObservableObject {
             content.body = alert.message
             content.sound = .default
             let parts = Calendar.current.dateComponents(
-                [.year, .month, .day, .hour, .minute, .second], from: alert.fireAt
+                [.year, .month, .day, .hour, .minute, .second], from: alert.fireAt.addingTimeInterval(AlertPlan.systemDelay)
             )
             let trigger = UNCalendarNotificationTrigger(dateMatching: parts, repeats: false)
             do {
@@ -178,6 +201,7 @@ final class ReminderStore: NSObject, ObservableObject {
     }
 
     private func cancelAlerts(for reminder: Reminder) {
+        alertCards.close(reminder: reminder.id)
         let ids = AlertPlan.ids(for: reminder)
         center.removePendingNotificationRequests(withIdentifiers: ids)
         center.removeDeliveredNotifications(withIdentifiers: ids)

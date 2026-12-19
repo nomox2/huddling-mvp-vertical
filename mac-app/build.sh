@@ -14,7 +14,7 @@ cat > .build/vfs.yaml <<YAML
 YAML
 FLAGS=(-vfsoverlay .build/vfs.yaml -parse-as-library -swift-version 5)
 
-swiftc $FLAGS -o .build/tests Sources/Reminder.swift Sources/Record.swift Tests/ReminderTests.swift
+swiftc $FLAGS -o .build/tests Sources/Reminder.swift Tests/ReminderTests.swift
 .build/tests
 [[ "$1" == "test" ]] && exit 0
 
@@ -31,6 +31,8 @@ rm -rf "$NEW"
 mkdir -p "$NEW/Contents/MacOS"
 lipo -create -output "$NEW/Contents/MacOS/$NAME" .build/$NAME-arm64 .build/$NAME-x86_64
 cp Resources/Info.plist "$NEW/Contents/"
+mkdir -p "$NEW/Contents/Resources"
+cp -R Resources/delivery Resources/AppIcon.icns "$NEW/Contents/Resources/"
 codesign --force --sign - "$NEW"
 
 # 이전 앱이 예약한 알림은 새 앱이 취소할 수 없으므로, 바꾸기 전에 이전 앱이 직접 취소하게 한다.

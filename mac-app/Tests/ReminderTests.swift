@@ -49,6 +49,12 @@ struct ReminderTests {
         check(MenuBarText.text(for: [medicine], now: at(12, 20, 59, 30)) == "1분", "남은 초는 올림")
         check(MenuBarText.text(for: [medicine], now: at(12, 21, 0)) == "지금", "정한 시간 표시")
         let laundry = Reminder(title: "세탁기", dueAt: at(12, 21, 10), createdAt: at(12, 20, 0))
+        check(MenuBarText.focus(for: [medicine, laundry], now: at(12, 21, 5)) == laundry, "카드도 메뉴바와 같은 할 일을 보여 줌")
+        check(MenuBarText.focus(for: [medicine], now: at(12, 21, 10)) == nil, "10분이 지나면 카드도 사라짐")
+        check(DeliveryStage.of(medicine.dueAt, now: at(12, 20, 44)) == .waiting, "15분보다 많이 남으면 예정")
+        check(DeliveryStage.of(medicine.dueAt, now: at(12, 20, 45)) == .preparing, "15분 전부터 준비하기")
+        check(DeliveryStage.of(medicine.dueAt, now: at(12, 20, 55)) == .arriving, "5분 전부터 곧 도착")
+        check(DeliveryStage.of(medicine.dueAt, now: at(12, 21, 0)) == .arrived, "정한 시간이 되면 시간 됨")
         check(MenuBarText.text(for: [medicine, laundry], now: at(12, 21, 5)) == "5분", "지난 일보다 다가오는 일을 먼저 표시")
         func bar(_ now: Date) -> Double? { MenuBarText.status(for: [medicine], now: now)?.progress }
         check(bar(at(12, 20, 0)) == 0, "적은 때에는 막대가 비어 있음")
@@ -78,6 +84,15 @@ struct ReminderTests {
         var finished = medicine
         finished.doneAt = at(12, 20, 58)
         check(count([finished]).isEmpty, "끝낸 일은 세지 않음")
+        let dueNow = AlertPlan.due(for: [medicine], after: at(12, 20, 59, 59), through: at(12, 21, 0))
+        check(dueNow.count == 1 && dueNow[0].alert.minutesBefore == 0, "정한 시간에 카드가 하나 뜸")
+        check(AlertPlan.due(for: [medicine], after: at(12, 21, 0), through: at(12, 21, 0, 1)).isEmpty, "같은 카드는 한 번만 뜸")
+        check(AlertPlan.due(for: [medicine], after: at(12, 21, 4, 59), through: at(12, 21, 5)).map(\.alert.minutesBefore) == [-5], "늦음 알림도 카드로 뜸")
+        check(AlertPlan.arrival(for: [medicine], after: at(12, 20, 59, 59), through: at(12, 21, 0)) == at(12, 21, 0), "정한 시간에 배달원이 옴")
+        check(AlertPlan.arrival(for: [medicine], after: at(12, 21, 0), through: at(12, 21, 0, 1)) == nil, "배달원은 한 번만 옴")
+        check(AlertPlan.arrival(for: [noZero], after: at(12, 20, 59, 59), through: at(12, 21, 0)) == nil, "정시 알림을 고르지 않으면 배달원이 오지 않음")
+        check(AlertPlan.arrival(for: [finished], after: at(12, 20, 59, 59), through: at(12, 21, 0)) == nil, "끝낸 일에는 배달원이 오지 않음")
+        check(AlertPlan.arrival(for: [medicine], after: at(12, 20, 50), through: at(12, 21, 5)) == nil, "Mac이 잠든 사이 지난 배달은 나오지 않음")
         check(AlertPlan.countdownWord(for: [medicine], after: at(12, 20, 50), through: at(12, 20, 59, 53)) == nil, "늦은 카운트다운은 읽지 않음")
 
         medicine.doneAt = at(12, 20, 50)
@@ -92,36 +107,16 @@ struct ReminderTests {
         check(DueTime.status(of: late, now: at(12, 21, 0, 30)) == "할 시간이에요", "정한 시간 표시")
         check(DueTime.status(of: late, now: at(12, 21, 30)) == "30분 지남", "지난 시간 표시")
 
-        // 시간 바꾸기와 기록
-        func task(_ due: Date, done: Date? = nil, created: Date? = nil) -> Reminder {
-            Reminder(title: "비밀 이름", dueAt: due, createdAt: created ?? at(12, 8, 0), doneAt: done)
-        }
-        var moved = task(at(12, 9, 0))
+        // 시간 바꾸기와 지우기
+        var moved = Reminder(title: "약", dueAt: at(12, 9, 0), createdAt: at(12, 8, 0))
         moved.reschedule(to: at(12, 9, 0))
         check(moved.changeCount == nil, "같은 시간이면 바꾼 횟수가 늘지 않음")
         moved.reschedule(to: at(12, 10, 0))
         moved.reschedule(to: at(12, 11, 0))
         check(moved.firstDueAt == at(12, 9, 0) && moved.changeCount == 2 && moved.dueAt == at(12, 11, 0), "처음 시간과 바꾼 횟수를 남김")
-        moved.doneAt = at(12, 11, 0)
-        check(Record(reminders: [moved], now: at(12, 12, 0)).onTime == 0, "시간을 바꿔도 처음 시간 기준으로 늦은 것")
-
-        let now = at(12, 12, 0)
-        check(Record(reminders: [task(at(12, 9, 0), done: at(12, 9, 10))], now: now).onTime == 1, "10분 뒤까지는 제시간")
-        check(Record(reminders: [task(at(12, 9, 0), done: at(12, 9, 10, 1))], now: now).onTime == 0, "10분이 넘으면 늦은 것")
-        let early = Record(reminders: [task(at(12, 9, 0), done: at(12, 8, 30))], now: now)
-        check(early.onTime == 1 && early.rightAwayTotal == 0, "일찍 끝내면 제시간, '바로' 계산에서는 빠짐")
-        check(Record(reminders: [task(at(12, 11, 55))], now: now).onTimeTotal == 0, "10분이 지나기 전에는 아직 세지 않음")
-        check(Record(reminders: [task(at(12, 11, 0))], now: now).onTimeTotal == 1, "안 끝낸 지난 할 일은 늦은 것")
-        var deleted = task(at(12, 9, 0))
+        var deleted = Reminder(title: "", dueAt: at(12, 9, 0), createdAt: at(12, 8, 0))
         deleted.deletedAt = at(12, 9, 3)
-        check(Record(reminders: [deleted], now: now).onTimeTotal == 1, "시간이 지난 뒤 지운 일은 늦은 것")
         check(AlertPlan.upcoming(for: deleted, now: at(12, 8, 0)).isEmpty, "지운 일은 알리지 않음")
-        let five = Record(reminders: [task(at(12, 9, 0), done: at(12, 9, 5)), task(at(12, 9, 0), done: at(12, 9, 6))], now: now)
-        check(five.rightAway == 1 && five.rightAwayTotal == 2, "5분 안에 끝낸 것만 '바로'")
-        let week = Record(reminders: [task(at(1, 9, 0), done: at(1, 9, 0), created: at(1, 8, 0)), task(at(9, 9, 0), created: at(8, 9, 0)), task(at(9, 9, 0), created: at(8, 9, 1))], now: now)
-        check(week.addedWithinWeek == 1, "첫 끝냄 뒤 7일 안에 적은 것만 셈")
-        check(!week.text.contains("비밀 이름"), "복사하는 기록에 할 일 이름이 없음")
-        check(Record(reminders: [], now: now).text.contains("아직 없음"), "기록이 없어도 복사할 수 있음")
         print("모두 통과했어요.")
     }
 }

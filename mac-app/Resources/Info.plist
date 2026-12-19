@@ -3,12 +3,13 @@
 <plist version="1.0">
 <dict>
     <key>CFBundleName</key><string>ReminderVertical</string>
-    <key>CFBundleDisplayName</key><string>리마인더 Vertical</string>
+    <key>CFBundleDisplayName</key><string>할일배달부</string>
     <key>CFBundleIdentifier</key><string>com.nomox2.reminder-vertical</string>
     <key>CFBundleExecutable</key><string>ReminderVertical</string>
+    <key>CFBundleIconFile</key><string>AppIcon</string>
     <key>CFBundlePackageType</key><string>APPL</string>
     <key>CFBundleShortVersionString</key><string>0.1.0</string>
-    <key>CFBundleVersion</key><string>1</string>
+    <key>CFBundleVersion</key><string>3</string>
     <key>CFBundleDevelopmentRegion</key><string>ko</string>
     <key>LSMinimumSystemVersion</key><string>14.0</string>
     <key>LSUIElement</key><true/>

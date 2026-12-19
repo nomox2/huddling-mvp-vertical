@@ -14,6 +14,7 @@ enum Main {
         let center = UNUserNotificationCenter.current()
         center.getPendingNotificationRequests { before in
             center.removeAllPendingNotificationRequests()
+            center.removeAllDeliveredNotifications()
             center.getPendingNotificationRequests { after in
                 print("예약된 알림 \(before.count)개 중 \(before.count - after.count)개 취소")
                 exit(after.isEmpty ? 0 : 1)
@@ -29,31 +30,27 @@ struct ReminderApp: App {
 
     var body: some Scene {
         MenuBarExtra {
+            // 메뉴바 창은 원래 뒤가 비친다. 따로 뜨는 창과 같은 색으로 채워 글자가 잘 보이게 한다.
             ContentView().environmentObject(store)
+                .background(Color(nsColor: .windowBackgroundColor).ignoresSafeArea())
         } label: {
             if let status = MenuBarText.status(for: store.reminders, now: store.now) {
-                Image(nsImage: MenuBarIcon.bar(progress: status.progress))
+                Image(nsImage: MenuBarIcon.label(progress: status.progress))
                 Text(status.text)
             } else {
                 // 보여 줄 할 일이 없어도 앱을 누를 곳은 있어야 한다.
-                Image(systemName: "bell")
+                Image(nsImage: MenuBarIcon.label(progress: nil))
             }
         }
         .menuBarExtraStyle(.window)
     }
 }
 
-/// 메뉴바 아이콘은 자리가 모자라면 가려질 수 있다. 그래도 쓸 수 있게, 앱을 열면 같은 화면을 창으로 띄운다.
+/// 앱을 켜면 메뉴바에만 있는다. 메뉴바 아이콘은 자리가 모자라면 가려질 수 있어서,
+/// 켜진 앱을 한 번 더 열면 같은 화면을 창으로 띄운다.
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
     private var window: NSWindow?
-
-    func applicationDidFinishLaunching(_ notification: Notification) {
-        // Mac을 켤 때 자동으로 열린 경우에는 창 없이 메뉴바에만 있는다.
-        let event = NSAppleEventManager.shared().currentAppleEvent
-        let atLogin = event?.paramDescriptor(forKeyword: keyAEPropData)?.enumCodeValue == keyAELaunchedAsLogInItem
-        if !atLogin { showWindow() }
-    }
 
     // 이미 켜진 앱을 다시 열었을 때 불린다.
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows: Bool) -> Bool {
@@ -77,7 +74,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             let content = NSHostingController(rootView: root)
             content.sizingOptions = []
             let window = NSWindow(contentViewController: content)
-            window.title = "리마인더 Vertical"
+            window.title = "할일배달부"
             window.styleMask = [.titled, .closable]
             window.isReleasedWhenClosed = false
             window.setContentSize(NSSize(width: 350, height: 400))
@@ -105,7 +102,6 @@ struct ContentView: View {
     @State private var alerts = AlertPlan.defaultMinutes
     @State private var editing: Reminder? // 비어 있으면 새 할 일을 적는 중
     @State private var confirmingQuit = false
-    @State private var copiedRecord: String?
     @FocusState private var titleFocused: Bool
 
     private var trimmedTitle: String { title.trimmingCharacters(in: .whitespacesAndNewlines) }
@@ -150,6 +146,8 @@ struct ContentView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
+            DeliveryCard(reminder: MenuBarText.focus(for: store.reminders, now: store.now), now: store.now)
+            Divider()
             form
             if let message = store.errorMessage {
                 Text(message).font(.caption).foregroundStyle(.red)
@@ -158,10 +156,14 @@ struct ContentView: View {
             list
             Divider()
             Toggle("음성으로 읽어 주기", isOn: $store.speechEnabled)
+            HStack {
+                Toggle("정한 시간에 배달원 보기", isOn: $store.deliveryEnabled)
+                Spacer()
+                Button("미리 보기") { store.preview() }
+            }
             Toggle("Mac을 켤 때 자동으로 열기", isOn: Binding {
                 store.opensAtLogin
             } set: { store.setOpensAtLogin($0) })
-            recordControl
             quitControl
             // Mac에서 이 앱의 알림이 꺼져 있을 때만 보인다.
             if store.notificationsBlocked {
@@ -173,7 +175,6 @@ struct ContentView: View {
         .onAppear {
             titleFocused = true
             confirmingQuit = false
-            copiedRecord = nil
             if editing == nil && trimmedTitle.isEmpty { alerts = store.alertMinutes }
             Task { await store.refreshPermission() }
         }
@@ -242,15 +243,6 @@ struct ContentView: View {
             Button("앱 종료") { confirmingQuit = true }
                 .buttonStyle(.plain)
                 .foregroundStyle(.secondary)
-        }
-    }
-
-    private var recordControl: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Button(copiedRecord == nil ? "기록 복사" : "복사했어요") { copiedRecord = store.copyRecord() }
-            Text(copiedRecord ?? "할 일 이름 없이 숫자만 복사해요.")
-                .font(.caption).foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
         }
     }
 
