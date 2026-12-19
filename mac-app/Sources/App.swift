@@ -126,14 +126,15 @@ struct ContentView: View {
         return !draftAlerts.isEmpty || draftDue == editing?.dueAt
     }
 
-    private var alertNotice: String? {
-        if dueIsPast { return "이미 지난 시간이에요. 날짜와 시간을 다시 골라 주세요." }
-        if alerts.isEmpty { return "알림을 하나 이상 골라 주세요." }
+    /// isError가 아니면 그대로 등록해도 되는 안내다.
+    private var alertNotice: (text: String, isError: Bool)? {
+        if dueIsPast { return ("이미 지난 시간이에요. 날짜와 시간을 다시 골라 주세요.", true) }
+        if alerts.isEmpty { return ("알림을 하나 이상 골라 주세요.", true) }
         if draftDue == editing?.dueAt && draftDue <= Date() { return nil }
-        if draftAlerts.isEmpty { return "고른 알림이 모두 지났어요. 정시처럼 남은 알림을 골라 주세요." }
+        if draftAlerts.isEmpty { return ("고른 알림이 모두 지났어요. 정시처럼 남은 알림을 골라 주세요.", true) }
         let missed = alerts.subtracting(draftAlerts)
         if missed.isEmpty { return nil }
-        return "\(AlertPlan.labels(missed)) 알림은 이미 지나서 울리지 않아요."
+        return ("\(AlertPlan.labels(missed)) 알림은 이미 지나서 울리지 않아요.", false)
     }
 
     private func alertBinding(_ minutes: Int) -> Binding<Bool> {
@@ -169,6 +170,7 @@ struct ContentView: View {
             if store.notificationsBlocked {
                 Button("알림이 꺼져 있어요 · 켜기") { store.openNotificationSettings() }
             }
+            Text("특정 배달앱과 관련 없는 패러디 작품입니다").font(.caption).foregroundStyle(.secondary)
         }
         .padding(14)
         .frame(width: 350)
@@ -215,7 +217,7 @@ struct ContentView: View {
                         }
                     }
                     if let alertNotice {
-                        Text(alertNotice).font(.caption).foregroundStyle(.red)
+                        Text(alertNotice.text).font(.caption).foregroundStyle(alertNotice.isError ? .red : .secondary)
                     }
                     HStack {
                         if editing != nil {
