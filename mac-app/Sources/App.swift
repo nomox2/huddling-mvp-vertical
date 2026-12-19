@@ -259,16 +259,16 @@ struct ContentView: View {
     private var listContent: some View {
         VStack(alignment: .leading, spacing: 10) {
             if !store.overdue.isEmpty {
-                Text("지난 할 일").font(.headline)
+                Text("기다리고 있는 할 일").font(.headline)
                 ForEach(store.overdue) { row($0, editLabel: "시간 바꾸기") }
             }
-            Text("진행 중인 일").font(.headline)
+            Text("배달 중인 할 일").font(.headline)
             if store.upcoming.isEmpty {
-                Text("진행 중인 일이 없어요.").foregroundStyle(.secondary)
+                Text("배달 중인 할 일이 없어요.").foregroundStyle(.secondary)
             }
             ForEach(store.upcoming) { row($0, editLabel: "수정") }
             if !store.doneToday.isEmpty {
-                Text("오늘 끝낸 일").font(.headline)
+                Text("오늘 받은 할 일").font(.headline)
                 ForEach(store.doneToday) { reminder in
                     HStack {
                         Text(reminder.title).strikethrough().lineLimit(1)

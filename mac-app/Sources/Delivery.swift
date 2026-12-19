@@ -215,7 +215,7 @@ final class DeliveryShow: NSObject {
         card.layer?.borderColor = NSColor(red: 0.82, green: 0.92, blue: 0.88, alpha: 1).cgColor
         card.addSubview(text("할일배달부", .systemFont(ofSize: 11, weight: .semibold), NSColor(white: 0.25, alpha: 1),
                              NSRect(x: 16, y: 97, width: 110, height: 17)))
-        let badge = text("시간 됨", .systemFont(ofSize: 11, weight: .semibold), NSColor(red: 0.09, green: 0.36, blue: 0.29, alpha: 1),
+        let badge = text("도착", .systemFont(ofSize: 11, weight: .semibold), NSColor(red: 0.09, green: 0.36, blue: 0.29, alpha: 1),
                          NSRect(x: size.width - 69, y: 94, width: 53, height: 20))
         badge.alignment = .center
         badge.wantsLayer = true

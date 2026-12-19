@@ -173,7 +173,7 @@ enum DeliveryStage: Int, CaseIterable {
         case .waiting: "예정"
         case .preparing: "준비하기"
         case .arriving: "곧 도착"
-        case .arrived: "시간 됨"
+        case .arrived: "도착"
         }
     }
 

@@ -54,7 +54,7 @@ struct ReminderTests {
         check(DeliveryStage.of(medicine.dueAt, now: at(12, 20, 44)) == .waiting, "15분보다 많이 남으면 예정")
         check(DeliveryStage.of(medicine.dueAt, now: at(12, 20, 45)) == .preparing, "15분 전부터 준비하기")
         check(DeliveryStage.of(medicine.dueAt, now: at(12, 20, 55)) == .arriving, "5분 전부터 곧 도착")
-        check(DeliveryStage.of(medicine.dueAt, now: at(12, 21, 0)) == .arrived, "정한 시간이 되면 시간 됨")
+        check(DeliveryStage.of(medicine.dueAt, now: at(12, 21, 0)) == .arrived, "정한 시간이 되면 도착")
         check(MenuBarText.text(for: [medicine, laundry], now: at(12, 21, 5)) == "5분", "지난 일보다 다가오는 일을 먼저 표시")
         func bar(_ now: Date) -> Double? { MenuBarText.status(for: [medicine], now: now)?.progress }
         check(bar(at(12, 20, 0)) == 0, "적은 때에는 막대가 비어 있음")
