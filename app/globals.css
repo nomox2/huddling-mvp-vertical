@@ -1,26 +1,77 @@
 @import "tailwindcss";
 
+/* 값과 역할은 docs/design.md의 토큰을 따른다. */
 :root {
   --background: #ffffff;
-  --foreground: #171717;
+  --foreground: #262626;
+  --secondary: #6b6b6b;
+  --panel: #f2f2f2;
+  --card: #ffffff;
+  --line: rgb(0 0 0 / 0.12);
+  --track: #d9d9d9;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --background: #1e1e1e;
+    --foreground: #e6e6e6;
+    --secondary: #a3a3a3;
+    --panel: #2a2a2a;
+    --card: #1e1e1e;
+    --line: rgb(255 255 255 / 0.14);
+    --track: #484848;
+  }
 }
 
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
-}
-
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
+  --color-secondary: var(--secondary);
+  --color-panel: var(--panel);
+  --color-card: var(--card);
+  --color-line: var(--line);
+  --color-track: var(--track);
+  --color-mint: #33c2a3;
+  --color-on-mint: #1b2a26;
+  --radius-button: 7px;
+  --radius-card: 24px;
+  /* 글꼴 파일을 배포하지 않고 방문자의 기기에 있는 글꼴을 쓴다. */
+  --font-sans: -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Noto Sans KR", "Malgun Gothic", sans-serif;
 }
 
 body {
   background: var(--background);
   color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+
+:focus-visible {
+  outline: 3px solid var(--color-foreground);
+  outline-offset: 3px;
+}
+
+@keyframes ride-in {
+  from {
+    transform: translateX(-110vw);
+  }
+}
+
+@keyframes fill-road {
+  from {
+    transform: scaleX(0);
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  html {
+    scroll-behavior: smooth;
+  }
+  .ride-in {
+    animation: ride-in 2.2s cubic-bezier(0.16, 0.8, 0.3, 1) both;
+  }
+  .fill-road {
+    transform-origin: left;
+    animation: fill-road 2.2s cubic-bezier(0.16, 0.8, 0.3, 1) both;
+  }
 }
