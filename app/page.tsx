@@ -4,14 +4,22 @@ import rider from "../public/rider.png";
 import { DeliveryStory } from "./delivery-story";
 import badge from "./icon.png";
 
-/** 내려받는 주소가 생기면 여기에 넣는다. 비어 있는 동안에는 준비 중이라고 보여 준다. */
-const DOWNLOAD_URL: string | null = null;
+/** 새 설치 파일을 GitHub에 올리면 이 주소의 버전도 함께 바꾼다. */
+const DOWNLOAD_URL =
+  "https://github.com/nomox2/huddling-mvp-vertical/releases/download/v0.1.0/todo-baedal-0.1.0.dmg";
 
 const facts = [
   ["쓸 수 있는 컴퓨터", "macOS 14 이상인 Mac"],
   ["회원가입", "없어요. 열자마자 바로 적어요."],
   ["내 할 일이 저장되는 곳", "내 Mac 안에만 저장해요. 다른 곳으로 보내지 않아요."],
   ["조용히 쓰고 싶을 때", "목소리와 배달원을 각각 끌 수 있어요."],
+];
+
+const installSteps = [
+  "받은 파일을 열고, 할일배달부를 ‘응용 프로그램’ 폴더로 끌어다 놓아요.",
+  "응용 프로그램 폴더에서 할일배달부를 두 번 눌러요. 열 수 없다는 안내가 나오면 ‘완료’를 눌러요. ‘휴지통으로 이동’은 누르지 마세요.",
+  "시스템 설정 > 개인정보 보호 및 보안에서 아래로 내려, ‘그래도 열기’를 눌러요.",
+  "화면 맨 위 메뉴바에 오토바이가 보이면 끝이에요.",
 ];
 
 const wrap = "mx-auto w-full max-w-[1120px] px-5 sm:px-8";
@@ -90,6 +98,20 @@ export default function Home() {
               </div>
             ))}
           </dl>
+
+          <h3 id="install" className="mt-16 scroll-mt-8 text-xl font-bold sm:text-2xl">
+            처음 여는 방법
+          </h3>
+          <p className="mt-2 max-w-[36rem] leading-relaxed text-secondary">
+            Apple 서명이 없는 앱이라 처음 한 번은 Mac이 막아요. 아래 순서대로 하면 열려요.
+          </p>
+          <ol className="mt-6 max-w-[40rem] list-decimal space-y-3 pl-5 leading-relaxed marker:font-bold">
+            {installSteps.map((text) => (
+              <li key={text} className="pl-2">
+                {text}
+              </li>
+            ))}
+          </ol>
         </section>
 
         <section className="overflow-hidden">
@@ -122,21 +144,25 @@ export default function Home() {
 }
 
 function Download() {
-  const button =
-    "inline-flex min-h-12 items-center rounded-button bg-mint px-6 font-semibold text-on-mint transition-opacity hover:opacity-85 active:opacity-75";
-  if (DOWNLOAD_URL) {
-    return (
-      <a href={DOWNLOAD_URL} className={button}>
-        Mac용 내려받기
-      </a>
-    );
-  }
   return (
-    <div className="flex flex-wrap items-center gap-x-5 gap-y-3">
-      <a href="#how" className={button}>
-        어떻게 오는지 보기
-      </a>
-      <p className="text-sm text-secondary">내려받기는 준비 중이에요.</p>
+    <div>
+      <div className="flex flex-wrap items-center gap-x-6 gap-y-3">
+        <a
+          href={DOWNLOAD_URL}
+          className="inline-flex min-h-12 items-center rounded-button bg-mint px-6 font-semibold text-on-mint transition-opacity hover:opacity-85 active:opacity-75"
+        >
+          Mac용 내려받기
+        </a>
+        <a href="#how" className="inline-flex min-h-12 items-center font-semibold underline underline-offset-4">
+          어떻게 오는지 보기
+        </a>
+      </div>
+      <p className="mt-2 text-sm text-secondary">
+        macOS 14 이상 ·{" "}
+        <a href="#install" className="inline-block py-1 underline underline-offset-4">
+          처음 여는 방법
+        </a>
+      </p>
     </div>
   );
 }
