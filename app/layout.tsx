@@ -1,3 +1,4 @@
+import { Analytics } from "@vercel/analytics/next";
 import type { Metadata } from "next";
 import "./globals.css";
 
@@ -10,7 +11,11 @@ export const metadata: Metadata = {
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html lang="ko" data-scroll-behavior="smooth" className="antialiased">
-      <body>{children}</body>
+      <body>
+        {children}
+        {/* 방문자 수를 센다. 숫자는 Vercel의 Analytics 화면에서 본다. */}
+        <Analytics />
+      </body>
     </html>
   );
 }
