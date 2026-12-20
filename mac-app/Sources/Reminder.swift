@@ -7,7 +7,7 @@ struct Reminder: Codable, Identifiable, Equatable {
     var dueAt: Date
     var createdAt: Date
     var doneAt: Date?
-    /// 몇 분 전에 알릴지. 이 값이 없던 때 저장한 할 일은 기본값을 쓴다.
+    /// 몇 분 전에 알릴지. 이 값이 없던 때 저장한 할 일은 그때의 기본값을 쓴다.
     var alertMinutes: Set<Int>?
 
     /// 처음 정한 시간. 시간을 한 번도 바꾸지 않았으면 비어 있다.
@@ -16,7 +16,7 @@ struct Reminder: Codable, Identifiable, Equatable {
     /// 시간이 지난 뒤 끝내지 않고 지운 때. 이름은 지우고 기록 계산에 쓸 시각만 남긴다.
     var deletedAt: Date?
 
-    var alerts: Set<Int> { alertMinutes ?? AlertPlan.defaultMinutes }
+    var alerts: Set<Int> { alertMinutes ?? AlertPlan.legacyMinutes }
     var firstDueAt: Date { originalDueAt ?? dueAt }
     var isOpen: Bool { doneAt == nil && deletedAt == nil }
 
@@ -36,7 +36,10 @@ struct PlannedAlert: Equatable {
 }
 
 enum AlertPlan {
-    static let defaultMinutes: Set<Int> = [15, 10, 5, 0]
+    /// 앱을 처음 쓸 때 체크돼 있는 알림.
+    static let defaultMinutes: Set<Int> = [30, 15, 10, 5, 0]
+    /// 알림을 고를 수 없던 때 저장한 할 일의 알림. 기본값이 바뀌어도 그대로 둔다.
+    static let legacyMinutes: Set<Int> = [15, 10, 5, 0]
 
     /// PRD '지킬 것' 2번: 고른 때에 한 번씩만 알린다.
     static let steps: [(minutesBefore: Int, message: String)] = [

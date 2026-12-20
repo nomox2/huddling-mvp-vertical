@@ -135,17 +135,17 @@ struct DeliveryRoad: View {
     }
 }
 
-/// 배달원이 놓고 간 상자를 누르면 보이는 카드. 미리 보기인데 다음 일정이 없으면 message 없이 시간만 보여 준다.
+/// 배달원이 놓고 간 상자를 누르면 보이는 카드
 struct ParcelCard: View {
     let title: String
-    let message: String?
+    let message: String
 
-    static func view(title: String, message: String?) -> NSView {
+    static func view(title: String, message: String) -> NSView {
         NSHostingView(rootView: ParcelCard(title: title, message: message).frame(width: 340))
     }
 
-    /// 미리 보기에서 다음 일정을 보여 줄 때
-    static func view(next: Reminder) -> NSView {
+    /// 미리 보기에서는 다음 일정을 보여 준다. 없으면 앱 창과 같은 "예약 없음"을 보여 준다.
+    static func view(next: Reminder?) -> NSView {
         NSHostingView(rootView: DeliveryCard(reminder: next, now: Date()).modifier(FloatingCard()).frame(width: 340))
     }
 
@@ -155,10 +155,8 @@ struct ParcelCard: View {
                 CardHeader()
                 Text(title).font(.system(size: 21, weight: .bold).monospacedDigit()).lineLimit(1)
             }
-            if let message {
-                Text(message).font(.system(size: 13, weight: .medium))
-                DeliveryRoad(stage: .arrived)
-            }
+            Text(message).font(.system(size: 13, weight: .medium))
+            DeliveryRoad(stage: .arrived)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .modifier(FloatingCard())

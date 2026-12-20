@@ -16,7 +16,10 @@ struct ReminderTests {
         var medicine = Reminder(title: "강아지 약", dueAt: at(12, 21, 0), createdAt: at(12, 20, 0))
         let all = AlertPlan.upcoming(for: medicine, now: at(12, 20, 0))
         check(all.map(\.fireAt) == [at(12, 20, 45), at(12, 20, 50), at(12, 20, 55), at(12, 21, 0)],
-              "따로 고르지 않으면 15·10·5분 전과 정시, 모두 4번")
+              "알림을 고를 수 없던 때 저장한 할 일은 15·10·5분 전과 정시, 모두 4번")
+        var fresh = medicine
+        fresh.alertMinutes = AlertPlan.defaultMinutes
+        check(AlertPlan.upcoming(for: fresh, now: at(12, 20, 0)).map(\.fireAt) == [at(12, 20, 30)] + all.map(\.fireAt), "새 할 일의 기본 알림은 30분 전부터, 모두 5번")
         var picked = medicine
         picked.alertMinutes = [30, 0]
         check(AlertPlan.upcoming(for: picked, now: at(12, 20, 0)).map(\.fireAt) == [at(12, 20, 30), at(12, 21, 0)], "고른 때에만 알림 (30분 전, 정시)")

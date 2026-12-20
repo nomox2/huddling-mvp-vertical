@@ -170,7 +170,7 @@ struct ContentView: View {
             if store.notificationsBlocked {
                 Button("알림이 꺼져 있어요 · 켜기") { store.openNotificationSettings() }
             }
-            Text("특정 배달앱과 관련 없는 패러디 작품입니다").font(.caption).foregroundStyle(.secondary)
+            Text("이 앱은 배달앱을 패러디한 작품으로, 특정 배달앱과 관련이 없습니다.").font(.caption).foregroundStyle(.secondary)
         }
         .padding(14)
         .frame(width: 350)

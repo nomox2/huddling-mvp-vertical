@@ -187,7 +187,8 @@ final class DeliveryShow: NSObject {
     @objc private func openParcel() {
         guard let parcel, let screen = parcel.screen else { return }
         let visible = screen.visibleFrame
-        let view = next.map(ParcelCard.view(next:)) ?? ParcelCard.view(title: Self.clock(arrival), message: isPreview ? nil : "이제 마무리하시고 일어나세요.")
+        let view = isPreview ? ParcelCard.view(next: next)
+            : ParcelCard.view(title: Self.clock(arrival), message: "이제 마무리하시고 일어나세요.")
         let size = view.fittingSize
         let x = max(visible.minX + 8, min(parcel.frame.midX - size.width / 2, visible.maxX - size.width - 8))
         parcel.orderOut(nil)
